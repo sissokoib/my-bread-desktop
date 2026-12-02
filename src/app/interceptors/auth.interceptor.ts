@@ -12,19 +12,39 @@ export const authInterceptor: HttpInterceptorFn = (requete, suivant) => {
   const token = auth.token();
   const appelApi = requete.url.startsWith(API_URL);
 
+  const activePdgBId =
+    typeof window !== 'undefined' && window.localStorage
+      ? window.localStorage.getItem('mybread_pdg_boulangerie_inspectee_id')
+      : null;
+
+  const headers: Record<string, string> = {};
+  if (token && appelApi) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  if (
+    appelApi &&
+    activePdgBId &&
+    !requete.headers.has('X-Boulangerie-Id') &&
+    auth.aRole('PDG', 'SUPER_ADMIN')
+  ) {
+    headers['X-Boulangerie-Id'] = activePdgBId;
+  }
+
   const requeteAuthentifiee =
-    token && appelApi ? requete.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : requete;
+    Object.keys(headers).length > 0 ? requete.clone({ setHeaders: headers }) : requete;
 
   return suivant(requeteAuthentifiee).pipe(
     catchError((erreur: HttpErrorResponse) => {
       if (appelApi && !requete.url.endsWith('/auth/login')) {
-        // Ne JAMAIS déconnecter brutalement si l'erreur concerne une opération d'administration ou de prolongation, ou si l'utilisateur est sur le back-office super-admin
+        // Ne JAMAIS déconnecter brutalement si l'erreur concerne une opération d'administration, de prolongation, le module farine, l'espace PDG ou le back-office super-admin
         if (
           requete.url.includes('/super-admin') ||
           requete.url.includes('/prolonger') ||
-          router.url.includes('super-admin')
+          requete.url.includes('/farine') ||
+          router.url.includes('super-admin') ||
+          router.url.includes('espace-pdg')
         ) {
-          console.warn('Erreur sur requête d administration (session préservée) :', requete.url, erreur.status);
+          console.warn('Erreur sur requête spécifique (session préservée) :', requete.url, erreur.status);
           return throwError(() => erreur);
         }
 

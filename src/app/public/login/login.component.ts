@@ -31,18 +31,13 @@ export class LoginComponent implements OnInit {
   /** Diapositives modernes avec l'image du pain en animation */
   protected readonly slides: SlidePresentation[] = [
     {
-      tag: '📱 GESTION DIGITALE COMPLÈTE',
-      titre: 'Pilotez votre boulangerie depuis votre téléphone',
-      image: 'images/pain-3d.png',
+      tag: 'STOCKS & VENTES',
+      titre: 'Gérez facilement vos stocks et développez votre activité.',
+      image: 'images/pain-artisan.png',
     },
     {
-      tag: 'TOURNÉES & GESTION DES RETOURS',
-      titre: 'Pains livrés & décomptes sans perte',
-      image: 'images/pain-3d.png',
-    },
-    {
-      tag: '📜 BULLETINS DE DÉCOMPTE OFFICIELS',
-      titre: 'Bulletins certifiés en 1 clic',
+      tag: 'PILOTAGE EN DIRECT',
+      titre: 'Supervisez vos fournils et votre caisse à distance.',
       image: 'images/pain-3d.png',
     },
   ];
@@ -115,13 +110,10 @@ export class LoginComponent implements OnInit {
     this.auth.login(tel, this.motDePasse).subscribe({
       next: (rep) => {
         this.enCours.set(false);
-        if (rep.utilisateur.role === 'PDG') {
-          this.auth.logout(false);
-          this.erreur.set("L'accès PDG est réservé exclusivement à l'application mobile My Bread. Veuillez vous connecter depuis votre smartphone.");
-          return;
-        }
         if (rep.utilisateur.role === 'SUPER_ADMIN') {
           void this.router.navigate(['/super-admin']);
+        } else if (rep.utilisateur.role === 'PDG') {
+          void this.router.navigate(['/espace-pdg']);
         } else {
           void this.router.navigate(['/tableau-de-bord']);
         }
