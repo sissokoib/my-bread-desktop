@@ -1,0 +1,1767 @@
+<div class="pdg-executive-shell">
+  <!-- =====================================================================
+       1. BANNIÈRE EXÉCUTIVE DU PDG (AVEC SÉLECTEUR RAPIDE DE BOULANGERIE & DATE)
+       ===================================================================== -->
+  <div class="pdg-hero-banner">
+    <div class="pdg-hero-left">
+      <div class="pdg-role-pill">
+        <span class="material-symbols-outlined" style="font-size: 1rem">workspace_premium</span>
+        <span>ESPACE EXÉCUTIF PDG • SUPERVISION MULTI-BOULANGERIES</span>
+      </div>
+      <h1 class="pdg-hero-title">
+        @if (sectionActive() === 'CAISSE') {
+          Caisse, Ventes Directes & Dépenses
+        } @else if (sectionActive() === 'FOURNIL') {
+          Fournées du Fournil & Stock de Farine
+        } @else if (sectionActive() === 'TOURNEES') {
+          Tournées Livreurs & Commandes Clients
+        } @else if (sectionActive() === 'EQUIPE') {
+          Équipe, Rations & Absences
+        } @else if (boulangerieInspectee(); as bInsp) {
+          Tableau de bord : {{ bInsp.nom }}
+        } @else {
+          Cockpit de Direction • Mes {{ nbTotalBoulangeries() }} Boulangerie(s)
+        }
+      </h1>
+      <p class="pdg-hero-subtitle">
+        @if (boulangerieInspectee(); as bInsp) {
+          Établissement sélectionné : <strong>{{ bInsp.nom }}</strong> • Gérant : {{ bInsp.gerantNom }} ({{ bInsp.gerantTelephone }}) • Date : {{ dateSelectionnee() }}
+        } @else {
+          Vue consolidée en temps réel du chiffre d'affaires, de la trésorerie et du rendement farine de vos établissements.
+        }
+      </p>
+    </div>
+
+    <div class="pdg-hero-controls">
+      <!-- Sélecteur de date rapide -->
+      <div class="pdg-date-bar">
+        <button type="button" class="btn-date-chip" (click)="definirAujourdhui()">Aujourd'hui</button>
+        <button type="button" class="btn-date-chip" (click)="definirHier()">Hier</button>
+        <input
+          type="date"
+          class="pdg-date-input"
+          [ngModel]="dateSelectionnee()"
+          (ngModelChange)="changerDate($event)"
+        />
+      </div>
+
+      <div class="pdg-action-btns">
+        @if (nbTotalBoulangeries() > 1) {
+          <button type="button" class="btn-pdg-gold" (click)="ouvrirModalTransfert()">
+            <span class="material-symbols-outlined" style="font-size: 1.05rem">swap_horiz</span>
+            <span>Transférer Farine</span>
+          </button>
+        }
+        <button type="button" class="btn-pdg-whatsapp" (click)="copierRapportGroupeWhatsApp()">
+          <span class="material-symbols-outlined" style="font-size: 1.05rem">share</span>
+          <span>Bilan WhatsApp</span>
+        </button>
+        <button type="button" class="btn-pdg-refresh" (click)="chargerRadarGroupe(); chargerConsommablesEtAudit(); vueDashboard() === 'PERIODE' ? chargerBilanPeriode() : null">
+          <span class="material-symbols-outlined" style="font-size: 1.05rem">sync</span>
+          <span>Actualiser</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  @if (notification()) {
+    <div class="pdg-toast-success">
+      <span class="material-symbols-outlined" style="font-size: 1.15rem; vertical-align: middle; margin-right: 6px">check_circle</span>
+      {{ notification() }}
+    </div>
+  }
+  @if (erreur()) {
+    <div class="alert alert-error">{{ erreur() }}</div>
+  }
+
+  <!-- =====================================================================
+       BARRE DE SÉLECTION DE BOULANGERIE (TOUJOURS VISIBLE SUR LES SOUS-PAGES OU EN INSPECTION)
+       ===================================================================== -->
+  @if (sectionActive() !== 'DASHBOARD' || boulangerieInspectee()) {
+    <div class="pdg-inspection-topbar">
+      @if (sectionActive() === 'DASHBOARD' && boulangerieInspectee()) {
+        <button type="button" class="btn-back-groupe" (click)="revenirVueGroupe()">
+          <span class="material-symbols-outlined" style="font-size: 1.05rem">arrow_back</span>
+          <span>Toutes mes boulangeries ({{ nbTotalBoulangeries() }})</span>
+        </button>
+      } @else {
+        <a routerLink="/espace-pdg" class="btn-back-groupe" style="text-decoration: none">
+          <span class="material-symbols-outlined" style="font-size: 1.05rem">domain</span>
+          <span>Vue Globale Groupe</span>
+        </a>
+      }
+
+      <div class="pdg-quick-switcher">
+        <span class="material-symbols-outlined" style="font-size: 1.2rem; color: #8B5A2B">storefront</span>
+        <label for="selectBoulangeriePdg">Boulangerie :</label>
+        <select
+          id="selectBoulangeriePdg"
+          [ngModel]="boulangerieInspectee()?.boulangerieId"
+          (ngModelChange)="changerBoulangerieInspecteeParId($event)"
+        >
+          @for (item of radarBoulangeries(); track item.boulangerieId) {
+            <option [ngValue]="item.boulangerieId">
+              {{ item.nom }} — CA: {{ item.ventesJour | number }} FCFA
+            </option>
+          }
+        </select>
+      </div>
+
+      @if (boulangerieInspectee(); as bInsp) {
+        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap">
+          <button
+            type="button"
+            [class]="estRecetteVerseeSiege(bInsp.boulangerieId) ? 'btn-siege-verse' : 'btn-siege-attente'"
+            (click)="basculerVersementSiege(bInsp)"
+          >
+            <span class="material-symbols-outlined" style="font-size: 0.95rem">
+              {{ estRecetteVerseeSiege(bInsp.boulangerieId) ? 'verified' : 'schedule' }}
+            </span>
+            <span>{{ estRecetteVerseeSiege(bInsp.boulangerieId) ? 'Recette versée au Siège' : 'Pointer versement Siège' }}</span>
+          </button>
+          <a [href]="'tel:' + bInsp.gerantTelephone" class="btn-call-gerant-lg">
+            <span class="material-symbols-outlined" style="font-size: 1rem">call</span>
+            <span>Appeler {{ bInsp.gerantNom }} ({{ bInsp.gerantTelephone }})</span>
+          </a>
+        </div>
+      }
+    </div>
+  }
+
+  <!-- =====================================================================
+       PAGE 1 : DASHBOARD & MES BOULANGERIES (/espace-pdg)
+       ===================================================================== -->
+  @if (sectionActive() === 'DASHBOARD') {
+    <!-- BARRE DE NAVIGATION EXÉCUTIVE : VUE JOUR / BILAN PÉRIODE (7J-MOIS) / AUDIT ANTI-FRAUDE -->
+    <div class="pdg-mode-switcher">
+      <div class="pdg-mode-pills">
+        <button
+          type="button"
+          class="pdg-mode-btn"
+          [class.active]="vueDashboard() === 'JOUR'"
+          (click)="basculerVueDashboard('JOUR')"
+        >
+          <span class="material-symbols-outlined">today</span>
+          <span>Suivi du Jour</span>
+        </button>
+
+        <button
+          type="button"
+          class="pdg-mode-btn"
+          [class.active]="vueDashboard() === 'PERIODE'"
+          (click)="basculerVueDashboard('PERIODE')"
+        >
+          <span class="material-symbols-outlined">date_range</span>
+          <span>Vue 7j / Mois &amp; Bénéfice Net</span>
+        </button>
+
+        <button
+          type="button"
+          class="pdg-mode-btn pdg-mode-audit"
+          [class.active]="vueDashboard() === 'AUDIT'"
+          (click)="basculerVueDashboard('AUDIT')"
+        >
+          <span class="material-symbols-outlined">shield</span>
+          <span>Journal Audit Anti-Fraude</span>
+          @if (nbAuditCritiques() > 0) {
+            <span class="pdg-audit-badge-count">{{ nbAuditCritiques() }}</span>
+          }
+        </button>
+      </div>
+
+      @if (alertesConsommablesGroupe().length > 0 && vueDashboard() === 'JOUR') {
+        <button
+          type="button"
+          class="pdg-consommable-chip"
+          (click)="allerSection('/espace-pdg/fournil')"
+          title="Consommables critiques en stock bas ou signalés urgents"
+        >
+          <span class="material-symbols-outlined" style="font-size: 1rem">local_fire_department</span>
+          <span>{{ alertesConsommablesGroupe().length }} alerte(s) Gaz / Levure / Intrants</span>
+        </button>
+      }
+    </div>
+
+    <!-- VUE PÉRIODE (7 JOURS / MOIS & BÉNÉFICE NET RÉEL) -->
+    @if (vueDashboard() === 'PERIODE') {
+      <div class="card pdg-periode-bar">
+        <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap">
+          <strong style="color: #2C1810; font-size: 0.95rem">Période analysée :</strong>
+          <div style="display: inline-flex; gap: 0.4rem; background: #F3ECE2; padding: 4px; border-radius: 10px">
+            <button
+              type="button"
+              class="pdg-tab"
+              [class.active]="periodeMode() === 'SEMAINE'"
+              (click)="changerModePeriode('SEMAINE')"
+            >
+              7 derniers jours
+            </button>
+            <button
+              type="button"
+              class="pdg-tab"
+              [class.active]="periodeMode() === 'MOIS'"
+              (click)="changerModePeriode('MOIS')"
+            >
+              Mois (30 jours)
+            </button>
+          </div>
+          @if (bilanPeriode(); as bp) {
+            <span class="badge badge-info" style="font-weight: 700">
+              {{ bp.libellePeriode }} {{ boulangerieInspectee() ? '• ' + boulangerieInspectee()!.nom : '• Tout le groupe' }}
+            </span>
+          }
+        </div>
+
+        <button type="button" class="btn-pdg-whatsapp" (click)="copierBilanPeriodeWhatsApp()" [disabled]="!bilanPeriode()">
+          <span class="material-symbols-outlined" style="font-size: 1rem">share</span>
+          <span>Copier Bilan Période WhatsApp</span>
+        </button>
+      </div>
+
+      @if (chargementPeriode()) {
+        <div class="card" style="padding: 2rem; text-align: center; color: #6B7280">
+          Calcul du chiffre d'affaires, des coûts farine, des charges et du bénéfice net sur la période…
+        </div>
+      } @else if (bilanPeriode(); as bp) {
+        <div class="pdg-kpi-grid-4">
+          <div class="pdg-stat-card card-accent-gold">
+            <div class="pdg-kpi-top">
+              <div class="pdg-kpi-icon icon-gold">
+                <img src="images/caisse.png" alt="CA" class="app-item-icon" />
+              </div>
+              <span class="pdg-stat-label">CA Total Période</span>
+            </div>
+            <div class="pdg-stat-value" style="color: #8B5A2B">{{ bp.caTotal | number }} <small>FCFA</small></div>
+            <div class="pdg-stat-sub">Encaissé réel : +{{ bp.totalEncaisse | number }} FCFA</div>
+          </div>
+
+          <div class="pdg-stat-card card-accent-brown">
+            <div class="pdg-kpi-top">
+              <div class="pdg-kpi-icon icon-brown">
+                <img src="images/farine.png" alt="Farine" class="app-item-icon" />
+              </div>
+              <span class="pdg-stat-label">Coût Farine + Dépenses</span>
+            </div>
+            <div class="pdg-stat-value" style="color: #DC2626">
+              -{{ (bp.coutFarineEstime + bp.totalDepensesHorsFarine) | number }} <small>FCFA</small>
+            </div>
+            <div class="pdg-stat-sub">
+              Farine : {{ bp.coutFarineEstime | number }} F • Charges : {{ bp.totalDepensesHorsFarine | number }} F
+            </div>
+          </div>
+
+          <div class="pdg-stat-card card-accent-green">
+            <div class="pdg-kpi-top">
+              <div class="pdg-kpi-icon icon-green">
+                <span class="material-symbols-outlined">trending_up</span>
+              </div>
+              <span class="pdg-stat-label">Bénéfice Net Réel</span>
+              <span [class]="bp.beneficeNetReel >= 0 ? 'badge badge-success' : 'badge badge-error'">
+                Marge {{ bp.margeNettePct }}%
+              </span>
+            </div>
+            <div class="pdg-stat-value" [style.color]="bp.beneficeNetReel >= 0 ? '#059669' : '#DC2626'">
+              {{ bp.beneficeNetReel >= 0 ? '+' : '' }}{{ bp.beneficeNetReel | number }} <small>FCFA</small>
+            </div>
+            <div class="pdg-stat-sub">CA − (Coût farine consommée + Charges hors farine)</div>
+          </div>
+
+          <div class="pdg-stat-card card-accent-blue">
+            <div class="pdg-kpi-top">
+              <div class="pdg-kpi-icon icon-blue">
+                <img src="images/baguettes.png" alt="Pains" class="app-item-icon" />
+              </div>
+              <span class="pdg-stat-label">Fournil &amp; Invendus</span>
+            </div>
+            <div class="pdg-stat-value">{{ bp.totalPainsProduits | number }} <small>pains</small></div>
+            <div class="pdg-stat-sub">
+              {{ bp.totalSacsFarineUtilises }} sacs ({{ bp.rendementMoyen }} p/sac) • Retours : {{ bp.tauxInvendusPct }}%
+            </div>
+          </div>
+        </div>
+
+        <!-- Rentabilité par boulangerie sur la période -->
+        @if (bp.parBoulangerie.length > 0) {
+          <div class="card">
+            <h3 class="pdg-section-heading">
+              <span class="material-symbols-outlined">storefront</span>
+              <span>Rentabilité comparée par Boulangerie ({{ bp.libellePeriode }})</span>
+            </h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Boulangerie</th>
+                    <th class="num">CA Période</th>
+                    <th class="num">Coût Farine</th>
+                    <th class="num">Charges</th>
+                    <th class="num">Bénéfice Net Réel</th>
+                    <th class="num">Rendement</th>
+                    <th class="num">Invendus</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (site of bp.parBoulangerie; track site.boulangerieId) {
+                    <tr>
+                      <td><strong>{{ site.nom }}</strong></td>
+                      <td class="num" style="font-weight: 700; color: #8B5A2B">{{ site.caTotal | number }} F</td>
+                      <td class="num">-{{ site.coutFarineEstime | number }} F</td>
+                      <td class="num">-{{ site.totalDepensesHorsFarine | number }} F</td>
+                      <td class="num">
+                        <strong [style.color]="site.beneficeNetReel >= 0 ? '#059669' : '#DC2626'">
+                          {{ site.beneficeNetReel >= 0 ? '+' : '' }}{{ site.beneficeNetReel | number }} FCFA
+                        </strong>
+                      </td>
+                      <td class="num">{{ site.rendementMoyen }} p/sac ({{ site.sacsUtilises }} sacs)</td>
+                      <td class="num">
+                        <span [class]="site.tauxInvendusPct > 8 ? 'badge badge-error' : 'badge badge-success'">
+                          {{ site.tauxInvendusPct }}% ({{ site.painsRetournes }})
+                        </span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+
+        <!-- Classement Top Livreurs & Plus Gros Débiteurs -->
+        <div class="pdg-two-cols">
+          <div class="card">
+            <h3 class="pdg-section-heading" style="color: #059669">
+              <span class="material-symbols-outlined">emoji_events</span>
+              <span>Top Livreurs de la Période</span>
+            </h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Livreur</th>
+                    <th class="num">Tournées</th>
+                    <th class="num">Pains vendus</th>
+                    <th class="num">Retours</th>
+                    <th class="num">CA Généré</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (liv of bp.topLivreurs; track liv.livreurNom + liv.livreurId; let idx = $index) {
+                    <tr>
+                      <td><strong>#{{ idx + 1 }}</strong></td>
+                      <td>
+                        <strong>{{ liv.livreurNom }}</strong>
+                        @if (liv.boulangerieNom) {
+                          <div style="font-size: 0.72rem; color: #6B7280">{{ liv.boulangerieNom }}</div>
+                        }
+                      </td>
+                      <td class="num">{{ liv.nbTournees }}</td>
+                      <td class="num" style="font-weight: 700; color: #059669">{{ liv.painsVendus | number }}</td>
+                      <td class="num">
+                        <span [class]="liv.tauxRetourPct > 10 ? 'badge badge-error' : 'badge badge-info'">
+                          {{ liv.tauxRetourPct }}%
+                        </span>
+                      </td>
+                      <td class="num"><strong>{{ liv.totalVentes | number }} F</strong></td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="6" class="empty">Aucune tournée enregistrée sur cette période.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="pdg-section-heading" style="color: #DC2626">
+              <span class="material-symbols-outlined">warning</span>
+              <span>Plus Gros Débiteurs Livreurs (Impayés)</span>
+            </h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Livreur</th>
+                    <th class="num">Tournées impayées</th>
+                    <th class="num">Dette restante</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (deb of bp.grosDebiteurs; track deb.livreurNom + deb.livreurId) {
+                    <tr>
+                      <td>
+                        <strong>{{ deb.livreurNom }}</strong>
+                        <div style="font-size: 0.72rem; color: #6B7280">
+                          {{ deb.boulangerieNom }} {{ deb.derniereDate ? '• Dernière : ' + deb.derniereDate : '' }}
+                        </div>
+                      </td>
+                      <td class="num">{{ deb.nbTourneesImpayees }}</td>
+                      <td class="num">
+                        <strong style="color: #DC2626">{{ deb.detteTournees | number }} FCFA</strong>
+                      </td>
+                      <td>
+                        @if (deb.livreurTelephone) {
+                          <a [href]="'tel:' + deb.livreurTelephone" class="btn-call-gerant">
+                            <span class="material-symbols-outlined" style="font-size: 0.88rem">call</span>
+                            Appeler
+                          </a>
+                        }
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="4" class="empty">Aucun impayé livreur en attente.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      }
+    }
+
+    <!-- VUE JOURNAL D'AUDIT ANTI-FRAUDE (EXCLUSIF PDG) -->
+    @if (vueDashboard() === 'AUDIT') {
+      <div class="card">
+        <div class="pdg-filter-toolbar" style="margin-bottom: 1rem">
+          <div>
+            <h3 class="pdg-section-heading" style="margin: 0; color: #2C1810">
+              <span class="material-symbols-outlined" style="color: #B91C1C">security</span>
+              <span>Journal d'Audit Anti-Fraude (Modifications sensibles)</span>
+            </h3>
+            <p class="page-sub" style="margin: 0.2rem 0 0 0">
+              Traçabilité automatique visible uniquement par le PDG : déverrouillages de caisse, suppressions de dépenses/fournées et ajustements après clôture.
+            </p>
+          </div>
+
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center">
+            <select
+              class="pdg-search-input"
+              style="width: auto; min-width: 150px"
+              [ngModel]="filtreAuditCriticite()"
+              (ngModelChange)="filtreAuditCriticite.set($event)"
+            >
+              <option value="TOUTES">Toutes criticités</option>
+              <option value="CRITIQUE">🔴 Critique uniquement</option>
+              <option value="WARNING">🟠 Avertissement</option>
+              <option value="INFO">🔵 Info</option>
+            </select>
+
+            <select
+              class="pdg-search-input"
+              style="width: auto; min-width: 175px"
+              [ngModel]="filtreAuditBoulangerieId()"
+              (ngModelChange)="filtreAuditBoulangerieId.set($event)"
+            >
+              <option [ngValue]="null">Toutes les boulangeries</option>
+              @for (b of radarBoulangeries(); track b.boulangerieId) {
+                <option [ngValue]="b.boulangerieId">{{ b.nom }}</option>
+              }
+            </select>
+
+            <button type="button" class="btn-secondary btn-sm" (click)="chargerAuditLogs()">
+              Actualiser
+            </button>
+          </div>
+        </div>
+
+        @if (chargementAudit()) {
+          <div style="padding: 2rem; text-align: center; color: #6B7280">Chargement du journal d'audit…</div>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date &amp; Heure</th>
+                  <th>Boulangerie</th>
+                  <th>Auteur</th>
+                  <th>Criticité</th>
+                  <th>Action sensible</th>
+                  <th>Détails exacts</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (log of auditLogsFiltres(); track log.id) {
+                  <tr>
+                    <td style="white-space: nowrap; font-family: monospace; font-size: 0.8rem">
+                      {{ formaterDateHeureAudit(log.createdAt) }}
+                    </td>
+                    <td><strong>{{ log.boulangerieNom }}</strong></td>
+                    <td>
+                      <strong>{{ log.acteurNom }}</strong>
+                      <div style="font-size: 0.72rem; color: #6B7280">{{ log.acteurRole }}</div>
+                    </td>
+                    <td>
+                      <span
+                        [class]="
+                          log.criticite === 'CRITIQUE'
+                            ? 'badge badge-error'
+                            : log.criticite === 'WARNING'
+                              ? 'badge badge-warning'
+                              : 'badge badge-info'
+                        "
+                      >
+                        {{ log.criticite }}
+                      </span>
+                    </td>
+                    <td><strong>{{ libelleActionAudit(log.action) }}</strong></td>
+                    <td style="max-width: 420px">{{ log.details }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6" class="empty">
+                      Aucune modification sensible ou anomalie enregistrée pour le moment.
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    }
+
+    <!-- A. VUE GLOBALE DU GROUPE (QUAND AUCUNE BOULANGERIE PRÉCISE N'EST SÉLECTIONNÉE) -->
+    @if (vueDashboard() === 'JOUR' && !boulangerieInspectee()) {
+      <!-- ALERTE CONSOMMABLES CRITIQUES (GAZ, BOIS, LEVURE...) -->
+      @if (alertesConsommablesGroupe().length > 0) {
+        <div class="pdg-priority-alert" style="background: #FFFBEB; border-color: #F59E0B">
+          <div class="priority-alert-header" style="color: #92400E">
+            <span class="material-symbols-outlined" style="font-size: 1.3rem; color: #D97706">local_fire_department</span>
+            <strong>
+              Consommables critiques à surveiller (Gaz / Bois / Levure / Intrants) : {{ alertesConsommablesGroupe().length }} alerte(s)
+            </strong>
+          </div>
+          <div class="priority-alert-pills">
+            @for (c of alertesConsommablesGroupe(); track c.id) {
+              <div class="priority-bakery-pill" style="cursor: default; gap: 0.5rem">
+                <strong>{{ c.boulangerieNom }}</strong>
+                <span>• {{ c.nom }} : <strong style="color: #DC2626">{{ c.quantite }} {{ c.unite }}</strong></span>
+                @if (c.noteUrgence) {
+                  <span style="font-size: 0.75rem; color: #991B1B">({{ c.noteUrgence }})</span>
+                }
+                @if (c.besoinReappro) {
+                  <button
+                    type="button"
+                    class="pill-action"
+                    style="background: #059669; border: none; cursor: pointer"
+                    (click)="marquerConsommableResolu(c)"
+                  >
+                    ✓ Traité
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      }
+      <!-- 1. LES 4 CARTES KPI CONSOLIDÉES DU GROUPE -->
+      <div class="pdg-kpi-grid-4">
+        <div class="pdg-stat-card card-accent-gold">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-gold">
+              <img src="images/caisse.png" alt="Caisse" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">CA Total du Groupe ({{ nbTotalBoulangeries() }} sites)</span>
+            @if (evolutionCaGroupePct() !== null) {
+              <span [class]="evolutionCaGroupePct()! >= 0 ? 'badge badge-success' : 'badge badge-error'">
+                {{ evolutionCaGroupePct()! >= 0 ? '+' : '' }}{{ evolutionCaGroupePct() }}%
+              </span>
+            }
+          </div>
+          <div class="pdg-stat-value" style="color: #8B5A2B">{{ caTotalGroupeJour() | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">
+            {{ boulangeriesPerformantes().length }} performante(s) • {{ boulangeriesEnBaisse().length }} en alerte
+          </div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-green">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-green">
+              <img src="images/caisse.png" alt="Trésorerie" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Trésorerie Nette Caisse</span>
+            <span class="badge badge-info">
+              {{ nbRecettesVerseesSiege() }}/{{ nbTotalBoulangeries() }} Siège
+            </span>
+          </div>
+          <div class="pdg-stat-value" style="color: #059669">{{ soldeNetTotalGroupe() | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">
+            Encaissé : +{{ encaisseTotalGroupe() | number }} F • Dépenses : -{{ depensesTotalGroupe() | number }} F
+          </div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-brown">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-brown">
+              <img src="images/baguettes.png" alt="Baguettes" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Production & Rendement</span>
+            <span class="badge badge-warning">Moy: {{ rendementMoyenGroupe() }} p/sac</span>
+          </div>
+          <div class="pdg-stat-value">{{ painsProduitsTotalGroupe() | number }} <small>pains</small></div>
+          <div class="pdg-stat-sub">
+            {{ sacsUtilisesTotalGroupe() | number }} sac(s) pétris aujourd'hui sur l'ensemble des fournils
+          </div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-blue">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-blue">
+              <img src="images/farine.png" alt="Farine" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Stock Farine & Marge</span>
+            <span class="badge badge-success">{{ stockFarineTotalGroupe() }} sacs</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #1D4ED8">+{{ beneficeTotalGroupe() | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">
+            Marge nette consolidée estimée après coût de production
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. SECTION TABLEAU DE BORD GRAPHIQUE DU GROUPE (3 GRAPHES INTERACTIFS) -->
+      @if (radarBoulangeries().length > 0) {
+        <div class="pdg-charts-grid">
+          <div class="pdg-chart-card">
+            <div class="pdg-chart-header">
+              <div>
+                <h3 class="pdg-chart-title">
+                  <span class="material-symbols-outlined" style="font-size: 1.15rem; color: #8B5A2B">bar_chart</span>
+                  <span>Comparatif Financier par Boulangerie</span>
+                </h3>
+                <p class="pdg-chart-sub">Cliquez sur une barre pour inspecter la boulangerie</p>
+              </div>
+              <span class="pdg-chart-tag">En direct</span>
+            </div>
+
+            <div class="pdg-bar-chart-area">
+              @for (b of radarBoulangeries(); track b.boulangerieId) {
+                <div
+                  class="pdg-bar-col"
+                  (click)="inspecterBoulangerie(b)"
+                  [title]="b.nom + ' : CA ' + (b.ventesJour | number) + ' F | Caisse ' + (b.soldeNetCaisse | number) + ' F'"
+                >
+                  <div class="pdg-bar-amount">{{ (b.ventesJour || b.encaisseJour) | number }} F</div>
+                  <div class="pdg-bar-track">
+                    <div
+                      class="pdg-bar-fill"
+                      [class.bar-fill-alert]="estEnBaisseOuAnomalie(b)"
+                      [style.height.%]="hauteurBarreGroupe(b.ventesJour || b.encaisseJour)"
+                    ></div>
+                  </div>
+                  <div class="pdg-bar-label">{{ b.nom }}</div>
+                </div>
+              }
+            </div>
+            <div class="pdg-chart-legend">
+              <span><i class="dot dot-gold"></i> Performante</span>
+              <span><i class="dot dot-red"></i> En baisse / À inspecter</span>
+            </div>
+          </div>
+
+          <div class="pdg-chart-card">
+            <div class="pdg-chart-header">
+              <div>
+                <h3 class="pdg-chart-title">
+                  <span class="material-symbols-outlined" style="font-size: 1.15rem; color: #059669">donut_large</span>
+                  <span>Répartition Trésorerie & Charges</span>
+                </h3>
+                <p class="pdg-chart-sub">Part conservée en caisse vs Dépenses des gérants</p>
+              </div>
+              <span class="pdg-chart-tag">Trésorerie</span>
+            </div>
+
+            <div class="pdg-donut-layout">
+              <div class="pdg-donut-box">
+                <svg viewBox="0 0 100 100" class="pdg-donut-svg">
+                  <circle cx="50" cy="50" r="38" fill="transparent" stroke="#F1EAE0" stroke-width="12" />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    fill="transparent"
+                    stroke="#059669"
+                    stroke-width="12"
+                    [attr.stroke-dasharray]="donutGroupeFinance().encDash"
+                    stroke-dashoffset="0"
+                    stroke-linecap="round"
+                  />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    fill="transparent"
+                    stroke="#DC2626"
+                    stroke-width="12"
+                    [attr.stroke-dasharray]="donutGroupeFinance().depDash"
+                    [attr.stroke-dashoffset]="donutGroupeFinance().depOffset"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                <div class="pdg-donut-center">
+                  <div class="donut-pct">{{ donutGroupeFinance().tauxNet }}%</div>
+                  <div class="donut-lbl">Net Caisse</div>
+                </div>
+              </div>
+
+              <div class="pdg-donut-details">
+                <div class="donut-row">
+                  <span><i class="dot dot-green"></i> Encaissé</span>
+                  <strong style="color: #059669">+{{ encaisseTotalGroupe() | number }} F</strong>
+                </div>
+                <div class="donut-row">
+                  <span><i class="dot dot-red"></i> Dépenses</span>
+                  <strong style="color: #DC2626">-{{ depensesTotalGroupe() | number }} F</strong>
+                </div>
+                <div class="donut-row">
+                  <span><i class="dot dot-blue"></i> Net Caisse</span>
+                  <strong style="color: #1D4ED8">{{ soldeNetTotalGroupe() | number }} F</strong>
+                </div>
+                <div class="donut-row">
+                  <span><i class="dot dot-gold"></i> Sites en hausse</span>
+                  <strong>{{ boulangeriesPerformantes().length }} / {{ nbTotalBoulangeries() }}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pdg-chart-card">
+            <div class="pdg-chart-header">
+              <div>
+                <h3 class="pdg-chart-title">
+                  <span class="material-symbols-outlined" style="font-size: 1.15rem; color: #D97706">analytics</span>
+                  <span>Rendement Farine & Stocks par Site</span>
+                </h3>
+                <p class="pdg-chart-sub">Comparaison au rendement moyen ({{ rendementMoyenGroupe() }} pains/sac)</p>
+              </div>
+              <span class="pdg-chart-tag">Anti-Coulage</span>
+            </div>
+
+            <div class="pdg-gauges-list">
+              @for (b of radarBoulangeries().slice(0, 5); track b.boulangerieId) {
+                <div class="pdg-gauge-item" (click)="inspecterBoulangerie(b)">
+                  <div class="pdg-gauge-top">
+                    <strong>{{ b.nom }}</strong>
+                    <span>
+                      <strong [style.color]="b.sacsFarineUtilisesJour > 0 && b.rendementReelJour < b.rendementCible - 10 ? '#DC2626' : '#059669'">
+                        {{ b.sacsFarineUtilisesJour > 0 ? (b.rendementReelJour | number: '1.0-0') + ' p/sac' : '0 p/sac' }}
+                      </strong>
+                      • {{ b.stockFarineSacs }} sacs
+                    </span>
+                  </div>
+                  <div class="pdg-gauge-track">
+                    <div
+                      class="pdg-gauge-fill-rendement"
+                      [style.width.%]="largeurJaugeRendement(b.rendementReelJour, b.rendementCible)"
+                      [style.background]="b.sacsFarineUtilisesJour > 0 && b.rendementReelJour < b.rendementCible - 10 ? '#DC2626' : '#059669'"
+                    ></div>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- 3. ALERTE PRIORITAIRE SI DES BOULANGERIES SONT EN CHUTE -->
+      @if (boulangeriesEnBaisse().length > 0) {
+        <div class="pdg-priority-alert">
+          <div class="priority-alert-header">
+            <span class="material-symbols-outlined" style="font-size: 1.3rem; color: #DC2626">warning</span>
+            <strong>
+              Attention PDG : {{ boulangeriesEnBaisse().length }} boulangerie(s) sur {{ nbTotalBoulangeries() }} présentent une baisse de chiffre d'affaires ou une anomalie aujourd'hui
+            </strong>
+          </div>
+          <div class="priority-alert-pills">
+            @for (b of boulangeriesEnBaisse(); track b.boulangerieId) {
+              <button
+                type="button"
+                class="priority-bakery-pill"
+                (click)="inspecterBoulangerie(b)"
+              >
+                <span class="material-symbols-outlined" style="font-size: 1rem; color: #DC2626">storefront</span>
+                <strong>{{ b.nom }}</strong>
+                @if (evolutionBoulangeriePct(b) !== null && evolutionBoulangeriePct(b)! < 0) {
+                  <span class="pill-drop">{{ evolutionBoulangeriePct(b) }}% vs hier</span>
+                }
+                @if (b.sacsFarineUtilisesJour > 0 && b.rendementReelJour < b.rendementCible - 10) {
+                  <span class="pill-drop">{{ b.rendementReelJour }} pains/sac</span>
+                }
+                <span class="pill-action">Inspecter</span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- 4. BARRE DE FILTRES & GRILLE DES BOULANGERIES -->
+      <div class="pdg-filter-toolbar">
+        <div class="pdg-filter-tabs">
+          <button
+            type="button"
+            [class]="filtreRadar() === 'TOUTES' ? 'pdg-tab active' : 'pdg-tab'"
+            (click)="filtreRadar.set('TOUTES')"
+          >
+            <span class="material-symbols-outlined" style="font-size: 1rem">domain</span>
+            <span>Toutes mes boulangeries ({{ nbTotalBoulangeries() }})</span>
+          </button>
+          <button
+            type="button"
+            [class]="filtreRadar() === 'EN_BAISSE' ? 'pdg-tab pdg-tab-danger active' : 'pdg-tab pdg-tab-danger'"
+            (click)="filtreRadar.set('EN_BAISSE')"
+          >
+            <span class="material-symbols-outlined" style="font-size: 1rem">trending_down</span>
+            <span>En chute / Anomalies ({{ boulangeriesEnBaisse().length }})</span>
+          </button>
+          <button
+            type="button"
+            [class]="filtreRadar() === 'EN_HAUSSE' ? 'pdg-tab pdg-tab-success active' : 'pdg-tab pdg-tab-success'"
+            (click)="filtreRadar.set('EN_HAUSSE')"
+          >
+            <span class="material-symbols-outlined" style="font-size: 1rem">trending_up</span>
+            <span>Performantes ({{ boulangeriesPerformantes().length }})</span>
+          </button>
+          <button
+            type="button"
+            [class]="filtreRadar() === 'NON_VERSEES' ? 'pdg-tab active' : 'pdg-tab'"
+            (click)="filtreRadar.set('NON_VERSEES')"
+          >
+            <span class="material-symbols-outlined" style="font-size: 1rem">schedule</span>
+            <span>Non versées au Siège ({{ nbRecettesNonVerseesSiege() }})</span>
+          </button>
+        </div>
+
+        <input
+          type="text"
+          class="pdg-search-input"
+          placeholder="Rechercher une boulangerie, quartier, gérant…"
+          [ngModel]="rechercheBoulangerie()"
+          (ngModelChange)="rechercheBoulangerie.set($event)"
+        />
+      </div>
+
+      @if (chargementGroupe()) {
+        <div class="card" style="padding: 2.5rem; text-align: center; color: var(--text-secondary)">
+          Chargement en direct des opérations de vos boulangeries…
+        </div>
+      } @else {
+        <div class="pdg-bakeries-grid">
+          @for (b of boulangeriesRadarFiltrees(); track b.boulangerieId) {
+            <div
+              class="pdg-bakery-card"
+              [class.bakery-card-alert]="estEnBaisseOuAnomalie(b)"
+              (click)="inspecterBoulangerie(b)"
+            >
+              <div class="bakery-card-header">
+                <div>
+                  <div class="bakery-card-title-row">
+                    <span class="material-symbols-outlined" style="font-size: 1.3rem; color: #8B5A2B">storefront</span>
+                    <h3 class="bakery-card-name">{{ b.nom }}</h3>
+                  </div>
+                  <div class="bakery-card-meta">
+                    <span class="material-symbols-outlined" style="font-size: 0.85rem; vertical-align: middle">location_on</span>
+                    {{ b.adresse || 'Bamako' }} • Gérant : <strong>{{ b.gerantNom }}</strong>
+                  </div>
+                </div>
+
+                @if (estEnBaisseOuAnomalie(b)) {
+                  <span class="bakery-status-badge badge-alert">
+                    <span class="material-symbols-outlined" style="font-size: 0.85rem">warning</span>
+                    À inspecter
+                  </span>
+                } @else {
+                  <span class="bakery-status-badge badge-ok">
+                    <span class="material-symbols-outlined" style="font-size: 0.85rem">check_circle</span>
+                    Performante
+                  </span>
+                }
+              </div>
+
+              <div class="bakery-metrics-box">
+                <div class="bakery-metric-col">
+                  <span class="bm-label">Chiffre d'Affaires</span>
+                  <span class="bm-val bm-ca">{{ b.ventesJour | number }} F</span>
+                  @if (evolutionBoulangeriePct(b) !== null) {
+                    <span [class]="evolutionBoulangeriePct(b)! >= 0 ? 'bm-trend trend-up' : 'bm-trend trend-down'">
+                      {{ evolutionBoulangeriePct(b)! >= 0 ? '+' : '' }}{{ evolutionBoulangeriePct(b) }}% vs hier ({{ b.ventesHier | number }} F)
+                    </span>
+                  } @else {
+                    <span class="bm-trend">Hier : {{ b.ventesHier | number }} F</span>
+                  }
+                </div>
+
+                <div class="bakery-metric-col">
+                  <span class="bm-label">Solde Net en Caisse</span>
+                  <span class="bm-val bm-caisse">{{ b.soldeNetCaisse | number }} F</span>
+                  <span class="bm-trend">
+                    +{{ b.encaisseJour | number }} F / -{{ b.depensesJour | number }} F dép.
+                  </span>
+                </div>
+              </div>
+
+              <div class="bakery-fournil-strip">
+                <div style="display: inline-flex; align-items: center; gap: 6px">
+                  <img src="images/baguettes.png" alt="Baguettes" class="app-item-icon-sm" />
+                  <strong>{{ b.quantiteProduiteJour | number }} pains</strong> ({{ b.sacsFarineUtilisesJour }} sacs)
+                </div>
+                <div>
+                  Rendement :
+                  <strong
+                    [style.color]="b.sacsFarineUtilisesJour > 0 && b.rendementReelJour < b.rendementCible - 10 ? '#DC2626' : '#059669'"
+                  >
+                    {{ b.sacsFarineUtilisesJour > 0 ? (b.rendementReelJour | number: '1.0-0') + ' pains/sac' : 'Non saisi' }}
+                  </strong>
+                </div>
+                <div style="display: inline-flex; align-items: center; gap: 6px">
+                  <img src="images/farine.png" alt="Farine" class="app-item-icon-sm" />
+                  Stock :
+                  <strong [style.color]="b.stockFarineSacs <= b.seuilAlerteFarine ? '#DC2626' : '#1E293B'">
+                    {{ b.stockFarineSacs }} sacs
+                  </strong>
+                </div>
+              </div>
+
+              <div class="bakery-card-footer" (click)="$event.stopPropagation()">
+                <button
+                  type="button"
+                  [class]="estRecetteVerseeSiege(b.boulangerieId) ? 'btn-siege-verse' : 'btn-siege-attente'"
+                  (click)="basculerVersementSiege(b, $event)"
+                >
+                  <span class="material-symbols-outlined" style="font-size: 0.9rem">
+                    {{ estRecetteVerseeSiege(b.boulangerieId) ? 'verified' : 'schedule' }}
+                  </span>
+                  <span>{{ estRecetteVerseeSiege(b.boulangerieId) ? 'Versée au Siège' : 'Pointer Siège' }}</span>
+                </button>
+
+                <div style="display: flex; gap: 0.4rem">
+                  <a [href]="'tel:' + b.gerantTelephone" class="btn-call-gerant">
+                    <span class="material-symbols-outlined" style="font-size: 0.9rem">call</span>
+                    <span>Gérant</span>
+                  </a>
+                  <button type="button" class="btn-inspect-bakery" (click)="inspecterBoulangerie(b)">
+                    <span class="material-symbols-outlined" style="font-size: 0.9rem">visibility</span>
+                    <span>Tableau de bord</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    }
+
+    <!-- B. TABLEAU DE BORD D'UNE BOULANGERIE SÉLECTIONNÉE (ÉPURÉ : KPI + DIAGNOSTIC + GRAPHES + ACCÈS AUX SECTIONS DU SIDEBAR) -->
+    @if (vueDashboard() === 'JOUR' && boulangerieInspectee(); as bInsp) {
+      <!-- 1. LES 4 CARTES KPI DE CETTE BOULANGERIE -->
+      <div class="pdg-kpi-grid-4">
+        <div class="pdg-stat-card card-accent-gold">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-gold">
+              <img src="images/caisse.png" alt="Caisse" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">CA de {{ bInsp.nom }}</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #8B5A2B">{{ caReelInspecte() | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">Veille : {{ bInsp.ventesHier | number }} FCFA • Valeur fournil : {{ valeurTheoriqueInspectee() | number }} F</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-green">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-green">
+              <img src="images/caisse.png" alt="Trésorerie" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Solde Net en Caisse</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #059669">{{ bInsp.soldeNetCaisse | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">Entrées : +{{ bInsp.encaisseJour | number }} F • Sorties : -{{ bInsp.depensesJour | number }} F</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-brown">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-brown">
+              <img src="images/baguettes.png" alt="Baguettes" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Rendement Farine vs Groupe</span>
+          </div>
+          <div
+            class="pdg-stat-value"
+            [style.color]="bInsp.sacsFarineUtilisesJour > 0 && bInsp.rendementReelJour < rendementMoyenGroupe() - 10 ? '#DC2626' : '#059669'"
+          >
+            {{ bInsp.sacsFarineUtilisesJour > 0 ? (bInsp.rendementReelJour | number: '1.0-0') : 0 }} <small>pains/sac</small>
+          </div>
+          <div class="pdg-stat-sub">Moyenne du groupe : {{ rendementMoyenGroupe() }} pains/sac</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-blue">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-blue">
+              <img src="images/farine.png" alt="Farine" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Stock Farine de {{ bInsp.nom }}</span>
+          </div>
+          <div
+            class="pdg-stat-value"
+            [style.color]="bInsp.stockFarineSacs <= bInsp.seuilAlerteFarine ? '#DC2626' : '#1E293B'"
+          >
+            {{ bInsp.stockFarineSacs }} <small>sacs</small>
+          </div>
+          <div class="pdg-stat-sub">{{ bInsp.sacsFarineUtilisesJour }} sac(s) pétris • {{ bInsp.quantiteProduiteJour | number }} pains</div>
+        </div>
+      </div>
+
+      <!-- 2. DIAGNOSTIC AUTOMATIQUE DE LA BOULANGERIE -->
+      <div class="pdg-diagnostic-box">
+        <div class="diagnostic-title">
+          <span class="material-symbols-outlined" style="font-size: 1.2rem; color: #B45309">psychology</span>
+          <span>Diagnostic Automatique de <strong>{{ bInsp.nom }}</strong> (Comparé à la veille et à vos autres boulangeries)</span>
+        </div>
+        <div class="diagnostic-list">
+          @for (d of diagnosticsBoulangerieInspectee(); track d.texte) {
+            <div [class]="'diagnostic-item diag-' + d.type">
+              <span class="material-symbols-outlined" style="font-size: 1.15rem">{{ d.icone }}</span>
+              <span>{{ d.texte }}</span>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- 3. LES 3 GRAPHIQUES DU TABLEAU DE BORD DE CETTE BOULANGERIE -->
+      <div class="pdg-charts-grid">
+        <div class="pdg-chart-card">
+          <div class="pdg-chart-header">
+            <div>
+              <h3 class="pdg-chart-title">
+                <span class="material-symbols-outlined" style="font-size: 1.15rem; color: #8B5A2B">bar_chart</span>
+                <span>Flux Financiers de {{ bInsp.nom }}</span>
+              </h3>
+              <p class="pdg-chart-sub">Valeur produite vs Encaissé, Coût fournil et Dépenses</p>
+            </div>
+            <span class="pdg-chart-tag">Finance</span>
+          </div>
+
+          <div class="pdg-bar-chart-area">
+            @for (bar of barresFinancieresInspectees(); track bar.label) {
+              <div class="pdg-bar-col">
+                <div class="pdg-bar-amount">{{ bar.montant | number }} F</div>
+                <div class="pdg-bar-track">
+                  <div
+                    class="pdg-bar-fill"
+                    [style.height.%]="bar.hauteur"
+                    [style.background]="bar.couleur"
+                  ></div>
+                </div>
+                <div class="pdg-bar-label">{{ bar.label }}</div>
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="pdg-chart-card">
+          <div class="pdg-chart-header">
+            <div>
+              <h3 class="pdg-chart-title">
+                <span class="material-symbols-outlined" style="font-size: 1.15rem; color: #D97706">donut_large</span>
+                <span>Écoulement des Pains & Fournil</span>
+              </h3>
+              <p class="pdg-chart-sub">Répartition entre pains vendus/livrés et stock restant</p>
+            </div>
+            <span class="pdg-chart-tag">Production</span>
+          </div>
+
+          <div class="pdg-donut-layout">
+            <div class="pdg-donut-box">
+              <svg viewBox="0 0 100 100" class="pdg-donut-svg">
+                <circle cx="50" cy="50" r="38" fill="transparent" stroke="#F1EAE0" stroke-width="12" />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="38"
+                  fill="transparent"
+                  stroke="#8B5A2B"
+                  stroke-width="12"
+                  [attr.stroke-dasharray]="donutStockInspecte().sortiDash"
+                  stroke-dashoffset="0"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <div class="pdg-donut-center">
+                <div class="donut-pct">{{ donutStockInspecte().pctSorti }}%</div>
+                <div class="donut-lbl">Écoulé</div>
+              </div>
+            </div>
+
+            <div class="pdg-donut-details">
+              <div class="donut-row">
+                <span><i class="dot dot-gold"></i> Pains cuits</span>
+                <strong>{{ donutStockInspecte().prod | number }} pains</strong>
+              </div>
+              <div class="donut-row">
+                <span><i class="dot dot-green"></i> Sacs pétris</span>
+                <strong>{{ bInsp.sacsFarineUtilisesJour }} sac(s)</strong>
+              </div>
+              <div class="donut-row">
+                <span><i class="dot dot-blue"></i> Rendement</span>
+                <strong>{{ bInsp.rendementReelJour | number: '1.0-0' }} p/sac</strong>
+              </div>
+              <div class="donut-row">
+                <span><i class="dot dot-red"></i> Stock magasin</span>
+                <strong>{{ bInsp.stockFarineSacs }} sacs</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pdg-chart-card">
+          <div class="pdg-chart-header">
+            <div>
+              <h3 class="pdg-chart-title">
+                <span class="material-symbols-outlined" style="font-size: 1.15rem; color: #059669">leaderboard</span>
+                <span>Activité par Caissier & Livreur</span>
+              </h3>
+              <p class="pdg-chart-sub">Répartition des recettes générées aujourd'hui</p>
+            </div>
+            <span class="pdg-chart-tag">Équipe</span>
+          </div>
+
+          <div class="pdg-gauges-list">
+            @for (item of classementIntervenantsInspectes(); track item.nom) {
+              <div class="pdg-gauge-item">
+                <div class="pdg-gauge-top">
+                  <strong>{{ item.nom }}</strong>
+                  <strong style="color: #059669">+{{ item.montant | number }} FCFA</strong>
+                </div>
+                <div class="pdg-gauge-track">
+                  <div
+                    class="pdg-gauge-fill-rendement"
+                    [style.width.%]="item.largeur"
+                    style="background: linear-gradient(90deg, #8B5A2B, #D97706)"
+                  ></div>
+                </div>
+              </div>
+            } @empty {
+              <div style="padding: 1.5rem 0.5rem; text-align: center; color: #6E6259; font-size: 0.82rem">
+                Aucune vente caisse ou tournée livreur enregistrée pour cette date.
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. CARTES DE NAVIGATION DIRECTE VERS LES 4 RUBRIQUES DU SIDEBAR -->
+      <div class="pdg-kpi-grid-4">
+        <a routerLink="/espace-pdg/caisse" class="pdg-nav-section-card">
+          <div class="nav-sec-icon icon-green">
+            <img src="images/caisse.png" alt="Caisse" class="app-item-icon" />
+          </div>
+          <div class="nav-sec-body">
+            <h4>Caisse & Dépenses</h4>
+            <p>{{ ventesCaisseInspectees().length }} vente(s) caisse • {{ depensesInspectees().length }} dépense(s)</p>
+          </div>
+          <span class="material-symbols-outlined nav-sec-arrow">chevron_right</span>
+        </a>
+
+        <a routerLink="/espace-pdg/fournil" class="pdg-nav-section-card">
+          <div class="nav-sec-icon icon-brown">
+            <img src="images/baguettes.png" alt="Baguettes" class="app-item-icon" />
+          </div>
+          <div class="nav-sec-body">
+            <h4>Fournées & Farine</h4>
+            <p>{{ productionsInspectees().length }} fournée(s) • {{ bInsp.stockFarineSacs }} sacs en stock</p>
+          </div>
+          <span class="material-symbols-outlined nav-sec-arrow">chevron_right</span>
+        </a>
+
+        <a routerLink="/espace-pdg/tournees" class="pdg-nav-section-card">
+          <div class="nav-sec-icon icon-gold">
+            <img src="images/livreurs.png" alt="Livreurs" class="app-item-icon" style="width: 36px" />
+          </div>
+          <div class="nav-sec-body">
+            <h4>Tournées & Commandes</h4>
+            <p>{{ tourneesInspectees().length }} tournée(s) • {{ commandesClientsInspectees().length }} commande(s)</p>
+          </div>
+          <span class="material-symbols-outlined nav-sec-arrow">chevron_right</span>
+        </a>
+
+        <a routerLink="/espace-pdg/equipe" class="pdg-nav-section-card">
+          <div class="nav-sec-icon icon-blue">
+            <span class="material-symbols-outlined">group</span>
+          </div>
+          <div class="nav-sec-body">
+            <h4>Équipe & Présences</h4>
+            <p>{{ membresEquipeInspectee().length }} membre(s) • {{ totalAbsencesEquipeInspectee() }} absence(s)</p>
+          </div>
+          <span class="material-symbols-outlined nav-sec-arrow">chevron_right</span>
+        </a>
+      </div>
+    }
+  }
+
+  <!-- =====================================================================
+       PAGE 2 : CAISSE, VENTES DIRECTES & DÉPENSES (/espace-pdg/caisse)
+       ===================================================================== -->
+  @if (sectionActive() === 'CAISSE') {
+    @if (boulangerieInspectee(); as bInsp) {
+      <div class="pdg-kpi-grid-4">
+        <div class="pdg-stat-card card-accent-green">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-green">
+              <img src="images/caisse.png" alt="Caisse" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Total Entrées Caisse</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #059669">+{{ bInsp.encaisseJour | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">Ventes comptoir + Versements livreurs</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-gold">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-gold">
+              <img src="images/caisse.png" alt="Ventes Directes" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Ventes Directes Caisse</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #8B5A2B">{{ totalVentesDirectesInspectees() | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">{{ ventesCaisseInspectees().length }} vente(s) au comptoir aujourd'hui</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-brown">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-brown">
+              <span class="material-symbols-outlined">trending_down</span>
+            </div>
+            <span class="pdg-stat-label">Dépenses du Gérant</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #DC2626">-{{ bInsp.depensesJour | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">{{ depensesInspectees().length }} sortie(s) de caisse enregistrée(s)</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-blue">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-blue">
+              <span class="material-symbols-outlined">account_balance_wallet</span>
+            </div>
+            <span class="pdg-stat-label">Solde Net en Caisse</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #1D4ED8">{{ bInsp.soldeNetCaisse | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">Montant net disponible à verser au Siège</div>
+        </div>
+      </div>
+
+      <div class="pdg-two-cols">
+        <div class="card">
+          <h3 class="pdg-section-heading" style="color: #059669">
+            <span class="material-symbols-outlined">add_card</span>
+            <span>Entrées de Caisse (Ventes Caisse & Versements Tournées)</span>
+          </h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Origine</th>
+                <th>Responsable</th>
+                <th>Montant encaissé</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (v of ventesCaisseInspectees(); track v.id) {
+                <tr>
+                  <td><strong>Vente directe caisse #{{ v.id }}</strong></td>
+                  <td>{{ v.livreurNom || 'Caissier' }}</td>
+                  <td style="color: #059669; font-weight: 800">+{{ v.montantTotal | number }} FCFA</td>
+                </tr>
+              }
+              @for (t of tourneesInspectees(); track t.id) {
+                <tr>
+                  <td><strong>Versement Tournée #{{ t.id }}</strong></td>
+                  <td>{{ t.livreurNom }}</td>
+                  <td style="color: #059669; font-weight: 800">+{{ t.totalEncaisse | number }} FCFA</td>
+                </tr>
+              }
+              @if (ventesCaisseInspectees().length === 0 && tourneesInspectees().length === 0) {
+                <tr>
+                  <td colspan="3" class="empty">Aucune entrée de caisse enregistrée pour cette date.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3 class="pdg-section-heading" style="color: #DC2626">
+            <span class="material-symbols-outlined">receipt_long</span>
+            <span>Sorties de Caisse & Dépenses saisies par le Gérant</span>
+          </h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Catégorie</th>
+                <th>Motif / Libellé</th>
+                <th>Montant décaissé</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (d of depensesInspectees(); track d.id) {
+                <tr>
+                  <td><span class="badge badge-warning">{{ d.categorie }}</span></td>
+                  <td>{{ libellePropre(d.libelle) }}</td>
+                  <td style="color: #DC2626; font-weight: 800">-{{ d.montant | number }} FCFA</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="3" class="empty">Aucune dépense sortie de la caisse pour cette date.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+  }
+
+  <!-- =====================================================================
+       PAGE 3 : FOURNÉES DU FOURNIL & FARINE (/espace-pdg/fournil)
+       ===================================================================== -->
+  @if (sectionActive() === 'FOURNIL') {
+    @if (boulangerieInspectee(); as bInsp) {
+      <div class="pdg-kpi-grid-4">
+        <div class="pdg-stat-card card-accent-brown">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-brown">
+              <img src="images/baguettes.png" alt="Baguettes" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Pains sortis du four</span>
+          </div>
+          <div class="pdg-stat-value">{{ bInsp.quantiteProduiteJour | number }} <small>pains</small></div>
+          <div class="pdg-stat-sub">{{ productionsInspectees().length }} fournée(s) enregistrée(s)</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-gold">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-gold">
+              <img src="images/baguettes.png" alt="Rendement" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Rendement Farine du Jour</span>
+          </div>
+          <div
+            class="pdg-stat-value"
+            [style.color]="bInsp.sacsFarineUtilisesJour > 0 && bInsp.rendementReelJour < rendementMoyenGroupe() - 10 ? '#DC2626' : '#059669'"
+          >
+            {{ bInsp.sacsFarineUtilisesJour > 0 ? (bInsp.rendementReelJour | number: '1.0-0') : 0 }} <small>pains/sac</small>
+          </div>
+          <div class="pdg-stat-sub">{{ bInsp.sacsFarineUtilisesJour }} sac(s) pétris • Moy. groupe : {{ rendementMoyenGroupe() }} p/sac</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-green">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-green">
+              <span class="material-symbols-outlined">Monetization_on</span>
+            </div>
+            <span class="pdg-stat-label">Valeur Théorique Fournil</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #059669">{{ valeurTheoriqueInspectee() | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">Coût de revient estimé : {{ coutProductionInspecte() | number }} FCFA</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-blue">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-blue">
+              <img src="images/farine.png" alt="Farine" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Stock de Farine en Magasin</span>
+          </div>
+          <div
+            class="pdg-stat-value"
+            [style.color]="bInsp.stockFarineSacs <= bInsp.seuilAlerteFarine ? '#DC2626' : '#1E293B'"
+          >
+            {{ bInsp.stockFarineSacs }} <small>sacs</small>
+          </div>
+          <div class="pdg-stat-sub">Seuil d'alerte : {{ bInsp.seuilAlerteFarine }} sacs</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="pdg-section-heading">
+          <span class="material-symbols-outlined">local_fire_department</span>
+          <span>Fournées de fabrication enregistrées à {{ bInsp.nom }}</span>
+        </h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Fournée</th>
+              <th>Sacs de farine pétris</th>
+              <th>Pains sortis du four</th>
+              <th>Rendement réel</th>
+              <th>Coût de revient</th>
+              <th>Valeur théorique</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of productionsInspectees(); track p.id) {
+              <tr>
+                <td><strong>Fournée #{{ p.id }}</strong> ({{ p.dateProduction }})</td>
+                <td>{{ p.sacsFarineUtilises || 0 }} sac(s)</td>
+                <td><strong>{{ p.totalQuantite | number }} pains</strong></td>
+                <td>
+                  @if ((p.sacsFarineUtilises || 0) > 0) {
+                    <span
+                      [class]="(p.totalQuantite / (p.sacsFarineUtilises || 1)) >= bInsp.rendementCible - 10 ? 'badge badge-success' : 'badge badge-error'"
+                    >
+                      {{ (p.totalQuantite / (p.sacsFarineUtilises || 1)) | number: '1.0-0' }} pains/sac
+                    </span>
+                  } @else {
+                    <span class="badge">Non renseigné</span>
+                  }
+                </td>
+                <td>{{ p.coutRevientTotal | number }} FCFA</td>
+                <td style="color: #059669; font-weight: 800">{{ p.valeurVenteTotale | number }} FCFA</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="empty">Aucune fournée enregistrée pour cette date à {{ bInsp.nom }}.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- SUIVI CONSOMMABLES CRITIQUES DE LA BOULANGERIE (GAZ / BOIS / LEVURE...) -->
+      <div class="card">
+        <h3 class="pdg-section-heading">
+          <span class="material-symbols-outlined" style="color: #D97706">inventory_2</span>
+          <span>Consommables Critiques du Fournil (Gaz, Bois, Levure, Huile…) — {{ bInsp.nom }}</span>
+        </h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Consommable</th>
+                <th class="num">Stock actuel</th>
+                <th class="num">Seuil alerte</th>
+                <th>État &amp; Signalement Gérant</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of consommablesBoulangerieInspectee(); track c.id) {
+                <tr>
+                  <td>
+                    <div style="display: flex; align-items: center; gap: 0.45rem; font-weight: 700">
+                      <span class="material-symbols-outlined" style="font-size: 1.1rem; color: #8B5A2B">{{ c.icone }}</span>
+                      <span>{{ c.nom }}</span>
+                    </div>
+                  </td>
+                  <td class="num"><strong>{{ c.quantite }}</strong> {{ c.unite }}</td>
+                  <td class="num">{{ c.seuilAlerte }} {{ c.unite }}</td>
+                  <td>
+                    @if (c.besoinReappro) {
+                      <span class="badge badge-error">📢 Urgent : {{ c.noteUrgence || 'Réappro demandée' }}</span>
+                    } @else if (c.enAlerte || c.quantite <= c.seuilAlerte) {
+                      <span class="badge badge-warning">⚠️ Stock bas</span>
+                    } @else {
+                      <span class="badge badge-success">✅ OK</span>
+                    }
+                  </td>
+                  <td>
+                    @if (c.besoinReappro) {
+                      <button type="button" class="btn-secondary btn-sm" (click)="marquerConsommableResolu(c)">
+                        ✓ Marquer traité
+                      </button>
+                    } @else {
+                      <span style="color: #9CA3AF; font-size: 0.8rem">—</span>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5" class="empty">Aucun consommable suivi sur ce site.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+  }
+
+  <!-- =====================================================================
+       PAGE 4 : TOURNÉES LIVREURS & COMMANDES CLIENTS (/espace-pdg/tournees)
+       ===================================================================== -->
+  @if (sectionActive() === 'TOURNEES') {
+    @if (boulangerieInspectee(); as bInsp) {
+      <div class="pdg-kpi-grid-4">
+        <div class="pdg-stat-card card-accent-brown">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-brown">
+              <img src="images/livreurs.png" alt="Livreurs" class="app-item-icon" style="width: 36px" />
+            </div>
+            <span class="pdg-stat-label">Tournées du Jour</span>
+          </div>
+          <div class="pdg-stat-value">{{ tourneesInspectees().length }} <small>tournée(s)</small></div>
+          <div class="pdg-stat-sub">{{ bInsp.tourneesEnCours }} actuellement en cours</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-gold">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-gold">
+              <img src="images/caisse.png" alt="Ventes" class="app-item-icon" />
+            </div>
+            <span class="pdg-stat-label">Total Ventes Livreurs</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #8B5A2B">{{ totalVentesTourneesInspectees() | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">Valeur totale distribuée en tournée</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-green">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-green">
+              <span class="material-symbols-outlined">check_circle</span>
+            </div>
+            <span class="pdg-stat-label">Total Versé en Caisse</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #059669">{{ totalEncaisseTourneesInspectees() | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">Montant effectivement remis par les livreurs</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-blue">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-blue">
+              <span class="material-symbols-outlined">pending_actions</span>
+            </div>
+            <span class="pdg-stat-label">Reste dû / Dettes Livreurs</span>
+          </div>
+          <div class="pdg-stat-value" [style.color]="totalCreditsTourneesInspectees() > 0 ? '#DC2626' : '#059669'">
+            {{ totalCreditsTourneesInspectees() | number }} <small>FCFA</small>
+          </div>
+          <div class="pdg-stat-sub">{{ commandesClientsInspectees().length }} commande(s) client associée(s)</div>
+        </div>
+      </div>
+
+      <div class="pdg-two-cols">
+        <div class="card">
+          <h3 class="pdg-section-heading">
+            <span class="material-symbols-outlined">local_shipping</span>
+            <span>Tournées des Livreurs de {{ bInsp.nom }}</span>
+          </h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Livreur</th>
+                <th>Statut</th>
+                <th>Ventes</th>
+                <th>Versé</th>
+                <th>Dette / Reste</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of tourneesInspectees(); track t.id) {
+                <tr>
+                  <td><strong>{{ t.livreurNom }}</strong></td>
+                  <td>
+                    <span [class]="t.statut === 'CLOTUREE' ? 'badge badge-success' : 'badge badge-warning'">
+                      {{ t.statut === 'CLOTUREE' ? 'Clôturée' : 'En cours' }}
+                    </span>
+                  </td>
+                  <td>{{ t.totalVentes | number }} F</td>
+                  <td style="color: #059669; font-weight: 700">{{ t.totalEncaisse | number }} F</td>
+                  <td style="color: #DC2626; font-weight: 800">
+                    {{ (t.totalVentes - t.totalEncaisse) > 0 ? ((t.totalVentes - t.totalEncaisse) | number) + ' F' : '0 F' }}
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5" class="empty">Aucune tournée enregistrée pour cette date.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3 class="pdg-section-heading">
+            <span class="material-symbols-outlined">assignment</span>
+            <span>Commandes Clients de {{ bInsp.nom }}</span>
+          </h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Client</th>
+                <th>Responsable</th>
+                <th>Statut</th>
+                <th>Montant</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (c of commandesClientsInspectees(); track c.id) {
+                <tr>
+                  <td><strong>{{ c.clientNomBoutique || libellePropre(c.remarques) || 'Client' }}</strong></td>
+                  <td>{{ c.livreurNom }}</td>
+                  <td><span class="badge badge-info">{{ c.statut }}</span></td>
+                  <td style="font-weight: 800">{{ c.montantTotal | number }} FCFA</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4" class="empty">Aucune commande client pour cette date.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+  }
+
+  <!-- =====================================================================
+       PAGE 5 : ÉQUIPE, RATIONS & ABSENCES (/espace-pdg/equipe)
+       ===================================================================== -->
+  @if (sectionActive() === 'EQUIPE') {
+    @if (boulangerieInspectee(); as bInsp) {
+      <div class="pdg-kpi-grid-4">
+        <div class="pdg-stat-card card-accent-green">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-green">
+              <span class="material-symbols-outlined">badge</span>
+            </div>
+            <span class="pdg-stat-label">Employés Directs</span>
+          </div>
+          <div class="pdg-stat-value">{{ employesDirectsInspectes().length }} <small>salarié(s)</small></div>
+          <div class="pdg-stat-sub">Personnel interne du fournil et de la caisse</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-blue">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-blue">
+              <span class="material-symbols-outlined">two_wheeler</span>
+            </div>
+            <span class="pdg-stat-label">Livreurs Externes</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #1D4ED8">{{ livreursEquipeInspectee().length }} <small>livreur(s)</small></div>
+          <div class="pdg-stat-sub">Rémunérés à la commission sur tournées</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-gold">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-gold">
+              <span class="material-symbols-outlined">event_busy</span>
+            </div>
+            <span class="pdg-stat-label">Gardes Manquées / Absences</span>
+          </div>
+          <div class="pdg-stat-value" [style.color]="totalAbsencesEquipeInspectee() > 0 ? '#DC2626' : '#059669'">
+            {{ totalAbsencesEquipeInspectee() }} <small>jour(s)</small>
+          </div>
+          <div class="pdg-stat-sub">Absences pointées par le gérant</div>
+        </div>
+
+        <div class="pdg-stat-card card-accent-brown">
+          <div class="pdg-kpi-top">
+            <div class="pdg-kpi-icon icon-brown">
+              <span class="material-symbols-outlined">money_off</span>
+            </div>
+            <span class="pdg-stat-label">Total Retenues Salariales</span>
+          </div>
+          <div class="pdg-stat-value" style="color: #DC2626">-{{ totalRetenuesEquipeInspectee() | number }} <small>FCFA</small></div>
+          <div class="pdg-stat-sub">Déduit automatiquement de la paie</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="pdg-section-heading">
+          <span class="material-symbols-outlined">group</span>
+          <span>Personnel & Livreurs de {{ bInsp.nom }}</span>
+        </h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Nom</th>
+              <th>Type / Poste</th>
+              <th>Téléphone</th>
+              <th>Salaire de base</th>
+              <th>Absences</th>
+              <th>Retenues</th>
+              <th>Net estimé</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (u of membresEquipeInspectee(); track u.id) {
+              <tr>
+                <td><strong>{{ u.nom }}</strong></td>
+                <td>
+                  <span [class]="u.role === 'LIVREUR' ? 'badge badge-info' : 'badge badge-success'">
+                    {{ u.role === 'LIVREUR' ? 'Livreur' : (u.poste || 'Employé direct') }}
+                  </span>
+                </td>
+                <td><a [href]="'tel:' + u.telephone">{{ u.telephone }}</a></td>
+                <td>{{ u.role === 'LIVREUR' ? '—' : ((u.salaireBase || 0) | number) + ' F' }}</td>
+                <td>{{ u.role === 'LIVREUR' ? '—' : (u.nombreAbsences || 0) + ' j' }}</td>
+                <td style="color: #DC2626">{{ u.role === 'LIVREUR' ? '—' : '-' + ((u.totalDeductions || 0) | number) + ' F' }}</td>
+                <td style="color: #059669; font-weight: 800">
+                  {{ u.role === 'LIVREUR' ? 'À la commission' : ((u.salaireNet || u.salaireBase || 0) | number) + ' F' }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="empty">Aucun employé enregistré dans cette boulangerie.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</div>
+
+<!-- =====================================================================
+     MODAL DE TRANSFERT DE SACS DE FARINE INTER-BOULANGERIES DU GROUPE
+     ===================================================================== -->
+@if (modalTransfertOuvert()) {
+  <div class="backdrop" (click)="modalTransfertOuvert.set(false)">
+    <form class="dialog" style="max-width: 520px; width: 95%" (click)="$event.stopPropagation()" (ngSubmit)="validerTransfertFarine()">
+      <div class="dialog-header">
+        <div>
+          <h2 style="display: flex; align-items: center; gap: 6px">
+            <span class="material-symbols-outlined" style="color: #8B5A2B">swap_horiz</span>
+            <span>Transfert de Farine entre Boulangeries</span>
+          </h2>
+          <p class="page-sub">Dépannez une boulangerie en stock bas depuis une autre boulangerie de votre groupe.</p>
+        </div>
+        <button type="button" class="btn-secondary btn-sm" (click)="modalTransfertOuvert.set(false)">Fermer</button>
+      </div>
+
+      <div class="field">
+        <label>1. Boulangerie d'origine (qui envoie les sacs) *</label>
+        <select name="sourceId" [(ngModel)]="transfertSourceId" required>
+          @for (b of radarBoulangeries(); track b.boulangerieId) {
+            <option [ngValue]="b.boulangerieId">{{ b.nom }} (Stock actuel : {{ b.stockFarineSacs }} sacs)</option>
+          }
+        </select>
+      </div>
+
+      <div class="field">
+        <label>2. Boulangerie destinataire (qui reçoit les sacs) *</label>
+        <select name="destId" [(ngModel)]="transfertDestinationId" required>
+          @for (b of radarBoulangeries(); track b.boulangerieId) {
+            <option [ngValue]="b.boulangerieId">{{ b.nom }} (Stock actuel : {{ b.stockFarineSacs }} sacs)</option>
+          }
+        </select>
+      </div>
+
+      <div class="field">
+        <label>3. Nombre de sacs de 50 kg à transférer *</label>
+        <input type="number" name="nbSacs" min="1" max="500" [(ngModel)]="transfertNbSacs" required />
+      </div>
+
+      <div class="field">
+        <label>Motif / Transporteur (ex: Tricycle Moussa)</label>
+        <input type="text" name="motif" [(ngModel)]="transfertMotif" />
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn-secondary" (click)="modalTransfertOuvert.set(false)">Annuler</button>
+        <button type="submit" class="btn-primary">Valider le transfert inter-sites</button>
+      </div>
+    </form>
+  </div>
+}

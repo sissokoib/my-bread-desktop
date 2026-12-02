@@ -3,14 +3,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Client } from '../../models/client.model';
-import {
-  Commande,
-  DashboardResume,
-  Depense,
-  Livraison,
-  Production,
-  Tournee,
-} from '../../models/operations.model';
+import { Commande, DashboardResume, Depense, Livraison, Production, Tournee} from '../../models/operations.model';
 import { Utilisateur } from '../../models/utilisateur.model';
 import { ClientService } from '../../services/client.service';
 import { CommandeService } from '../../services/commande.service';

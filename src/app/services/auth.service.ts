@@ -46,6 +46,7 @@ export class AuthService {
 
   logout(redirection = true): void {
     localStorage.removeItem(CLE_SESSION);
+    localStorage.removeItem('mybread_pdg_boulangerie_inspectee_id');
     this.session.set(null);
     if (redirection) {
       void this.router.navigate(['/connexion']);
@@ -91,6 +92,7 @@ export class AuthService {
   }
 
   private enregistrer(reponse: LoginResponse): void {
+    localStorage.removeItem('mybread_pdg_boulangerie_inspectee_id');
     const session: Session = {
       token: reponse.token,
       utilisateur: reponse.utilisateur,

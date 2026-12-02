@@ -2,16 +2,13 @@
   <!-- EN-TÊTE PRINCIPAL & CONTRÔLE DE DATE -->
   <header class="caisse-header">
     <div class="header-titre">
-      <div class="header-icon-wrap">
-        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="2" y="4" width="20" height="16" rx="2" />
-          <path d="M7 15h0M2 9.5h20M12 15h5" />
-        </svg>
+      <div class="header-icon-wrap" style="display: flex; align-items: center; justify-content: center; background: #FEF3C7; border-radius: 12px; width: 48px; height: 48px">
+        <img src="images/caisse.png" alt="Caisse" class="app-item-icon-lg" />
       </div>
       <div>
-        <h1>Caisse & Trésorerie Journalière</h1>
+        <h1>Caisse, Dépenses &amp; Ventes Comptoir</h1>
         <p class="header-desc">
-          Pointage des entrées d'argent (tournées, ventes comptoir) et des sorties (dépenses, salaires)
+          Pointage des entrées (ventes comptoir, tournées), saisie et suivi des dépenses (bois, gaz, farine, salaires) et clôture
         </p>
       </div>
     </div>
@@ -100,8 +97,8 @@
           <div class="stat-label">Total encaissé (Entrées)</div>
           <div class="stat-value text-green">+ {{ totalEntreesJour() | number }} FCFA</div>
         </div>
-        <div class="stat-icon-wrapper ok" title="Entrées de caisse">
-          <span class="material-symbols-outlined">south_west</span>
+        <div class="stat-icon-wrapper ok" title="Entrées de caisse" style="display: flex; align-items: center; justify-content: center">
+          <img src="images/caisse.png" alt="Caisse" class="app-item-icon" />
         </div>
       </div>
       <div class="stat-hint">{{ tournees().length }} tournée(s) versée(s)</div>
@@ -126,165 +123,260 @@
       <div class="stat-label" style="font-weight: 700; margin-bottom: 0.35rem">Contrôle &amp; Actions</div>
       <div class="action-buttons-stack">
         <div class="action-buttons-row">
+          <button type="button" class="btn-action-comptoir" (click)="ouvrirVenteComptoir()" title="Vendre rapidement au comptoir et encaisser en caisse">
+            🥖 + Vente comptoir
+          </button>
           <button type="button" class="btn-action-primary" (click)="ouvrirModalEncaissement()">
             + Encaisser
           </button>
+        </div>
+        <div class="action-buttons-row">
           <button type="button" class="btn-action-danger" (click)="modalDepenseOuvert.set(true)">
             - Dépense
           </button>
+          <button type="button" class="btn-action-secondary" (click)="modalClotureOuvert.set(true)">
+            🔍 Clôture
+          </button>
         </div>
-        <button type="button" class="btn-action-secondary" (click)="modalClotureOuvert.set(true)">
-          🔍 Pointage &amp; Clôture de caisse
-        </button>
       </div>
     </div>
   </section>
 
-  <!-- SECTION JOURNAL CHRONOLOGIQUE DE CAISSE -->
+  <!-- SECTION UNIFIÉE : JOURNAL DE CAISSE & DÉPENSES / CHARGES -->
   <section class="journal-section">
-    <div class="journal-header">
-      <div class="journal-header-titre">
-        <h2>Journal des mouvements de caisse</h2>
-        <span class="count-badge">{{ journalFiltre().length }} mouvement(s)</span>
-      </div>
-
-      <div class="journal-actions">
-        <!-- Filtre Entrée / Sortie -->
-        <div class="filtre-groupe">
-          <button
-            type="button"
-            class="btn-filtre"
-            [class.active]="filtreType() === 'TOUT'"
-            (click)="filtreType.set('TOUT'); pageCourante.set(1)"
-          >
-            Tous ({{ journalMouvements().length }})
-          </button>
-          <button
-            type="button"
-            class="btn-filtre btn-filtre-green"
-            [class.active]="filtreType() === 'ENTREE'"
-            (click)="filtreType.set('ENTREE'); pageCourante.set(1)"
-          >
-            Entrées
-          </button>
-          <button
-            type="button"
-            class="btn-filtre btn-filtre-red"
-            [class.active]="filtreType() === 'SORTIE'"
-            (click)="filtreType.set('SORTIE'); pageCourante.set(1)"
-          >
-            Sorties
-          </button>
-        </div>
-
-        <input
-          type="search"
-          class="journal-search"
-          placeholder="Rechercher (ex: Moussa, Farine, 50000)…"
-          [ngModel]="rechercheJournal()"
-          (ngModelChange)="rechercheJournal.set($event); pageCourante.set(1)"
-        />
-
-        <button type="button" class="btn-imprimer" (click)="imprimerJournal()" title="Imprimer le ticket journalier de caisse">
-          🖨 Imprimer
-        </button>
-      </div>
+    <div class="caisse-main-tabs" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        class="caisse-tab-btn"
+        [class.active]="ongletActif() === 'JOURNAL'"
+        (click)="ongletActif.set('JOURNAL')"
+      >
+        <span>📒 Journal complet (Entrées &amp; Sorties)</span>
+        <span class="tab-pill-count">{{ journalMouvements().length }}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="caisse-tab-btn"
+        [class.active]="ongletActif() === 'DEPENSES'"
+        (click)="ongletActif.set('DEPENSES')"
+      >
+        <span>🧾 Dépenses &amp; Charges du jour</span>
+        <span class="tab-pill-count tab-pill-red">{{ depenses().length }}</span>
+      </button>
     </div>
 
-    <!-- TABLE DU JOURNAL -->
-    <div class="table-container">
-      <table class="table-journal">
-        <thead>
-          <tr>
-            <th>Type</th>
-            <th>Heure / Date</th>
-            <th>Origine & Catégorie</th>
-            <th>Description & Motif</th>
-            <th>Intervenant</th>
-            <th>Mode</th>
-            <th class="text-right">Montant</th>
-          </tr>
-        </thead>
-        <tbody>
-          @if (chargement()) {
+    @if (ongletActif() === 'JOURNAL') {
+      <div class="journal-header">
+        <div class="journal-header-titre">
+          <h2>Journal des mouvements de caisse</h2>
+          <span class="count-badge">{{ journalFiltre().length }} mouvement(s)</span>
+        </div>
+
+        <div class="journal-actions">
+          <!-- Filtre Entrée / Sortie -->
+          <div class="filtre-groupe">
+            <button
+              type="button"
+              class="btn-filtre"
+              [class.active]="filtreType() === 'TOUT'"
+              (click)="filtreType.set('TOUT'); pageCourante.set(1)"
+            >
+              Tous ({{ journalMouvements().length }})
+            </button>
+            <button
+              type="button"
+              class="btn-filtre btn-filtre-green"
+              [class.active]="filtreType() === 'ENTREE'"
+              (click)="filtreType.set('ENTREE'); pageCourante.set(1)"
+            >
+              Entrées
+            </button>
+            <button
+              type="button"
+              class="btn-filtre btn-filtre-red"
+              [class.active]="filtreType() === 'SORTIE'"
+              (click)="filtreType.set('SORTIE'); pageCourante.set(1)"
+            >
+              Sorties
+            </button>
+          </div>
+
+          <input
+            type="search"
+            class="journal-search"
+            placeholder="Rechercher (ex: Moussa, Farine, 50000)…"
+            [ngModel]="rechercheJournal()"
+            (ngModelChange)="rechercheJournal.set($event); pageCourante.set(1)"
+          />
+
+          <button type="button" class="btn-imprimer" (click)="imprimerJournal()" title="Imprimer le ticket journalier de caisse">
+            🖨 Imprimer
+          </button>
+        </div>
+      </div>
+
+      <!-- TABLE DU JOURNAL -->
+      <div class="table-container">
+        <table class="table-journal">
+          <thead>
             <tr>
-              <td colspan="7" class="text-center py-4">
-                <em>Chargement des mouvements de la caisse…</em>
-              </td>
+              <th>Type</th>
+              <th>Heure / Date</th>
+              <th>Origine &amp; Catégorie</th>
+              <th>Description &amp; Motif</th>
+              <th>Intervenant</th>
+              <th>Mode</th>
+              <th class="text-right">Montant</th>
             </tr>
-          } @else if (journalFiltre().length === 0) {
+          </thead>
+          <tbody>
+            @if (chargement()) {
+              <tr>
+                <td colspan="7" class="text-center py-4">
+                  <em>Chargement des mouvements de la caisse…</em>
+                </td>
+              </tr>
+            } @else if (journalFiltre().length === 0) {
+              <tr>
+                <td colspan="7" class="text-center py-4 text-muted">
+                  Aucun mouvement de caisse enregistré pour cette date.
+                </td>
+              </tr>
+            } @else {
+              @for (m of journalPagine(); track m.id) {
+                <tr [class.row-entree]="m.type === 'ENTREE'" [class.row-sortie]="m.type === 'SORTIE'">
+                  <td>
+                    @if (m.type === 'ENTREE') {
+                      <span class="tag tag-entree">ENTRÉE</span>
+                    } @else {
+                      <span class="tag tag-sortie">SORTIE</span>
+                    }
+                  </td>
+                  <td class="font-mono text-muted">{{ m.dateHeure }}</td>
+                  <td>
+                    <strong>{{ m.categorie }}</strong>
+                  </td>
+                  <td class="td-libelle">{{ m.libelle }}</td>
+                  <td>
+                    <span class="badge-intervenant">{{ m.intervenant || 'Comptoir' }}</span>
+                  </td>
+                  <td>
+                    <span class="badge-mode">{{ m.modePaiement }}</span>
+                  </td>
+                  <td class="text-right font-bold">
+                    @if (m.type === 'ENTREE') {
+                      <span class="montant-entree">+ {{ m.montant | number }} F</span>
+                    } @else {
+                      <span class="montant-sortie">- {{ m.montant | number }} F</span>
+                    }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- BARRE DE PAGINATION (10 éléments par page) -->
+      @if (journalFiltre().length > 0) {
+        <div class="journal-pagination">
+          <div class="pagination-info">
+            Affichage de <strong>{{ indexDebutPagine() }}</strong> à <strong>{{ indexFinPagine() }}</strong> sur <strong>{{ journalFiltre().length }}</strong> mouvement(s)
+          </div>
+
+          <div class="pagination-controls">
+            <button
+              type="button"
+              class="btn-page"
+              [disabled]="pageCourante() === 1"
+              (click)="pagePrecedente()"
+              title="Page précédente"
+            >
+              ◀ Précédent
+            </button>
+
+            <span class="page-badge">
+              {{ pageCourante() }} / {{ totalPages() }}
+            </span>
+
+            <button
+              type="button"
+              class="btn-page"
+              [disabled]="pageCourante() >= totalPages()"
+              (click)="pageSuivante()"
+              title="Page suivante"
+            >
+              Suivant ▶
+            </button>
+          </div>
+        </div>
+      }
+    } @else {
+      <!-- ONGLET DÉDIÉ DÉPENSES & CHARGES (FUSIONNÉ DANS CAISSE) -->
+      <div class="journal-header">
+        <div class="journal-header-titre">
+          <h2>Dépenses &amp; Charges ({{ dateSelectionnee() }})</h2>
+          <span class="count-badge" style="background: #FEE2E2; color: #991B1B">
+            Total : -{{ totalSortiesJour() | number }} FCFA
+          </span>
+        </div>
+
+        <div class="journal-actions">
+          <button
+            type="button"
+            class="btn-action-danger"
+            style="padding: 0.5rem 0.95rem; font-size: 0.84rem"
+            (click)="modalDepenseOuvert.set(true)"
+          >
+            + Nouvelle dépense
+          </button>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table class="table-journal">
+          <thead>
             <tr>
-              <td colspan="7" class="text-center py-4 text-muted">
-                Aucun mouvement de caisse enregistré pour cette date.
-              </td>
+              <th>Date</th>
+              <th>Catégorie</th>
+              <th>Description / Motif</th>
+              <th class="text-right">Montant</th>
+              <th class="text-right">Action</th>
             </tr>
-          } @else {
-            @for (m of journalPagine(); track m.id) {
-              <tr [class.row-entree]="m.type === 'ENTREE'" [class.row-sortie]="m.type === 'SORTIE'">
+          </thead>
+          <tbody>
+            @for (d of depenses(); track d.id) {
+              <tr class="row-sortie">
+                <td class="font-mono text-muted">{{ d.dateDepense }}</td>
                 <td>
-                  @if (m.type === 'ENTREE') {
-                    <span class="tag tag-entree">ENTRÉE</span>
-                  } @else {
-                    <span class="tag tag-sortie">SORTIE</span>
-                  }
+                  <span class="badge badge-accent">{{ libelleCategorieDepense(d.categorie) }}</span>
                 </td>
-                <td class="font-mono text-muted">{{ m.dateHeure }}</td>
-                <td>
-                  <strong>{{ m.categorie }}</strong>
-                </td>
-                <td class="td-libelle">{{ m.libelle }}</td>
-                <td>
-                  <span class="badge-intervenant">{{ m.intervenant || 'Comptoir' }}</span>
-                </td>
-                <td>
-                  <span class="badge-mode">{{ m.modePaiement }}</span>
-                </td>
+                <td class="td-libelle"><strong>{{ libelleDepensePropre(d.libelle) }}</strong></td>
                 <td class="text-right font-bold">
-                  @if (m.type === 'ENTREE') {
-                    <span class="montant-entree">+ {{ m.montant | number }} F</span>
-                  } @else {
-                    <span class="montant-sortie">- {{ m.montant | number }} F</span>
-                  }
+                  <span class="montant-sortie">- {{ d.montant | number }} FCFA</span>
+                </td>
+                <td class="text-right">
+                  <button
+                    type="button"
+                    class="btn-danger btn-sm"
+                    (click)="supprimerDepense(d)"
+                    title="Supprimer cette dépense (action tracée pour le PDG)"
+                  >
+                    Supprimer
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="text-center py-4 text-muted">
+                  Aucune dépense enregistrée pour le {{ dateSelectionnee() }}.
                 </td>
               </tr>
             }
-          }
-        </tbody>
-      </table>
-    </div>
-
-    <!-- BARRE DE PAGINATION (10 éléments par page) -->
-    @if (journalFiltre().length > 0) {
-      <div class="journal-pagination">
-        <div class="pagination-info">
-          Affichage de <strong>{{ indexDebutPagine() }}</strong> à <strong>{{ indexFinPagine() }}</strong> sur <strong>{{ journalFiltre().length }}</strong> mouvement(s)
-        </div>
-
-        <div class="pagination-controls">
-          <button
-            type="button"
-            class="btn-page"
-            [disabled]="pageCourante() === 1"
-            (click)="pagePrecedente()"
-            title="Page précédente"
-          >
-            ◀ Précédent
-          </button>
-
-          <span class="page-badge">
-            {{ pageCourante() }} / {{ totalPages() }}
-          </span>
-
-          <button
-            type="button"
-            class="btn-page"
-            [disabled]="pageCourante() >= totalPages()"
-            (click)="pageSuivante()"
-            title="Page suivante"
-          >
-            Suivant ▶
-          </button>
-        </div>
+          </tbody>
+        </table>
       </div>
     }
   </section>
@@ -503,4 +595,17 @@
       </div>
     </div>
   </div>
+}
+
+<!-- ======================================================================= -->
+<!-- MODAL 4 : VENTE RAPIDE AU COMPTOIR (PRÉLÈVE STOCK + ENCAISSE EN CAISSE) -->
+<!-- ======================================================================= -->
+@if (modalVenteComptoirOuvert()) {
+  <app-commande-dialog
+    [modeInitial]="'DIRECTE'"
+    [enCours]="enCoursVenteComptoir()"
+    [erreur]="erreurVenteComptoir()"
+    (fermer)="modalVenteComptoirOuvert.set(false)"
+    (enregistrer)="enregistrerVenteComptoir($event)"
+  />
 }

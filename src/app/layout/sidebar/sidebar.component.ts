@@ -14,7 +14,9 @@ export class SidebarComponent {
 
   protected readonly utilisateur = this.auth.utilisateur;
   @Output() readonly fermerMenu = new EventEmitter<void>();
-  protected readonly estSuperAdmin = computed(() => this.auth.aRole('SUPER_ADMIN', 'PDG'));
+  protected readonly estSuperAdmin = computed(() => this.auth.aRole('SUPER_ADMIN'));
+  protected readonly estPdg = computed(() => this.auth.aRole('PDG'));
+  protected readonly estPdgOuSuperAdmin = computed(() => this.auth.aRole('SUPER_ADMIN', 'PDG'));
   protected readonly estAdmin = computed(() => this.auth.aRole('SUPER_ADMIN', 'ADMIN'));
   protected photoErreur = false;
 

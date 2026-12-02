@@ -1,9 +1,13 @@
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { forkJoin } from 'rxjs';
+import { CommandeDialogComponent } from '../../dialogs/commande-dialog.component';
 import { DepenseDialogComponent } from '../../dialogs/depense-dialog.component';
 import {
+  CategorieDepense,
+  CommandeCreationRequest,
   Depense,
   ModePaiement,
   Paiement,
@@ -11,6 +15,8 @@ import {
   Tournee,
 } from '../../models/operations.model';
 import { Utilisateur } from '../../models/utilisateur.model';
+import { AuditService } from '../../services/audit.service';
+import { CommandeService } from '../../services/commande.service';
 import { DashboardService } from '../../services/dashboard.service';
 import { DepenseService } from '../../services/depense.service';
 import { messageErreur } from '../../services/message-erreur';
@@ -50,17 +56,23 @@ export interface MouvementCaisse {
 
 @Component({
   selector: 'app-caisse',
-  imports: [CommonModule, FormsModule, DecimalPipe, DepenseDialogComponent],
+  imports: [CommonModule, FormsModule, DecimalPipe, DepenseDialogComponent, CommandeDialogComponent],
   templateUrl: './caisse.component.html',
   styleUrl: './caisse.component.css',
 })
 export class CaisseComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute);
   private readonly dashboardService = inject(DashboardService);
   private readonly depenseService = inject(DepenseService);
   private readonly tourneeService = inject(TourneeService);
   private readonly paiementService = inject(PaiementService);
+  private readonly commandeService = inject(CommandeService);
   private readonly utilisateurService = inject(UtilisateurService);
+  private readonly auditService = inject(AuditService);
   private readonly soundService = inject(SoundService);
+
+  // Onglet principal unifié : Journal Caisse vs Dépenses & Charges
+  protected readonly ongletActif = signal<'JOURNAL' | 'DEPENSES'>('JOURNAL');
 
   // État général
   protected dateSelectionnee = signal(new Date().toISOString().slice(0, 10));
@@ -79,6 +91,9 @@ export class CaisseComponent implements OnInit {
   protected readonly modalDepenseOuvert = signal(false);
   protected readonly modalEncaissementOuvert = signal(false);
   protected readonly modalClotureOuvert = signal(false);
+  protected readonly modalVenteComptoirOuvert = signal(false);
+  protected readonly enCoursVenteComptoir = signal(false);
+  protected readonly erreurVenteComptoir = signal<string | null>(null);
 
   // Filtre du journal
   protected readonly filtreType = signal<'TOUT' | 'ENTREE' | 'SORTIE'>('TOUT');
@@ -366,6 +381,14 @@ export class CaisseComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.route.queryParamMap.subscribe((params) => {
+      const onglet = params.get('onglet');
+      if (onglet && onglet.toUpperCase() === 'DEPENSES') {
+        this.ongletActif.set('DEPENSES');
+      } else if (onglet && onglet.toUpperCase() === 'JOURNAL') {
+        this.ongletActif.set('JOURNAL');
+      }
+    });
     this.nettoyerAncienFondGlobal();
     this.chargerFondCaissePourDate(this.dateSelectionnee());
     this.chargerReglementsLocaux();
@@ -402,9 +425,21 @@ export class CaisseComponent implements OnInit {
     try {
       localStorage.setItem(`mybread_cloture_caisse_v1_${date}`, 'true');
     } catch {}
+    const theorique = this.soldeTheoriqueCaisse();
+    const physique = this.totalEspecesComptees();
+    const ecart = this.ecartCaisse();
+    this.auditService
+      .enregistrerEvenement({
+        action: 'CLOTURE_CAISSE',
+        criticite: Math.abs(ecart) >= 5000 ? 'WARNING' : 'INFO',
+        cibleType: 'CAISSE',
+        dateCible: date,
+        details: `Caisse du ${date} clôturée (Théorique : ${theorique.toLocaleString('fr-FR')} F, Compté : ${physique.toLocaleString('fr-FR')} F, Écart : ${ecart.toLocaleString('fr-FR')} F)`,
+      })
+      .subscribe({ error: () => {} });
     this.modalClotureOuvert.set(false);
     this.afficherNotification(
-      `🔒 Journée du ${date} clôturée et verrouillée. Solde constaté : ${this.totalEspecesComptees().toLocaleString()} FCFA.`,
+      `🔒 Journée du ${date} clôturée et verrouillée. Solde constaté : ${physique.toLocaleString()} FCFA.`,
     );
   }
 
@@ -415,7 +450,16 @@ export class CaisseComponent implements OnInit {
     try {
       localStorage.removeItem(`mybread_cloture_caisse_v1_${date}`);
     } catch {}
-    this.afficherNotification(`🔓 Journée du ${date} déverrouillée.`);
+    this.auditService
+      .enregistrerEvenement({
+        action: 'DEVERROUILLAGE_CAISSE',
+        criticite: 'CRITIQUE',
+        cibleType: 'CAISSE',
+        dateCible: date,
+        details: `Caisse déjà clôturée du ${date} déverrouillée (Solde théorique au déverrouillage : ${this.soldeTheoriqueCaisse().toLocaleString('fr-FR')} FCFA)`,
+      })
+      .subscribe({ error: () => {} });
+    this.afficherNotification(`🔓 Journée du ${date} déverrouillée (événement tracé pour le PDG).`);
   }
 
   protected envoyerRapportWhatsAppPDG(): void {
@@ -468,11 +512,23 @@ export class CaisseComponent implements OnInit {
 
   protected sauvegarderFondCaisse(val: number): void {
     const date = this.dateSelectionnee();
+    const ancien = this.fondDeCaisseMatin();
     this.fondDeCaisseMatin.set(val);
     try {
       localStorage.setItem(`${STORAGE_FOND_CAISSE_KEY}_${date}`, val.toString());
       this.afficherNotification(`Fond de caisse du ${date} ajusté à ${val.toLocaleString()} FCFA.`);
     } catch {}
+    if (ancien !== val) {
+      this.auditService
+        .enregistrerEvenement({
+          action: 'AJUSTEMENT_FOND_CAISSE',
+          criticite: 'WARNING',
+          cibleType: 'CAISSE',
+          dateCible: date,
+          details: `Fond de caisse matin du ${date} modifié de ${ancien.toLocaleString('fr-FR')} F à ${val.toLocaleString('fr-FR')} F`,
+        })
+        .subscribe({ error: () => {} });
+    }
   }
 
   private chargerReglementsLocaux(): void {
@@ -534,6 +590,88 @@ export class CaisseComponent implements OnInit {
     this.modalDepenseOuvert.set(false);
     this.afficherNotification(`Dépense de ${nouvelleDepense.montant.toLocaleString()} FCFA enregistrée.`);
     this.chargerDonnees();
+  }
+
+  protected supprimerDepense(d: Depense): void {
+    if (!confirm(`Supprimer la dépense « ${this.libelleDepensePropre(d.libelle)} » de ${d.montant.toLocaleString()} FCFA ?`)) {
+      return;
+    }
+    this.depenseService.supprimer(d.id).subscribe({
+      next: () => {
+        this.afficherNotification(`Dépense supprimée (${d.montant.toLocaleString()} FCFA) et tracée au journal d'audit.`);
+        this.chargerDonnees();
+      },
+      error: (err) => this.erreur.set(messageErreur(err)),
+    });
+  }
+
+  protected libelleCategorieDepense(cat: CategorieDepense): string {
+    switch (cat) {
+      case 'FARINE': return 'Farine';
+      case 'LEVURE_INTRANTS': return 'Levure / intrants';
+      case 'BOIS_GAZ': return 'Bois / gaz';
+      case 'ELECTRICITE_EAU': return 'Électricité & eau';
+      case 'SALAIRE': return 'Salaires & rations';
+      case 'TRANSPORT': return 'Transport / carburant';
+      case 'ENTRETIEN': return 'Entretien';
+      case 'AUTRE': return 'Autre';
+    }
+  }
+
+  protected libelleDepensePropre(libelle?: string | null): string {
+    if (!libelle) return '';
+    return libelle
+      .replace(/\s*\[RATION#\d+\]/g, '')
+      .replace(/\s*\[AVANCE#\d+\]/g, '')
+      .trim();
+  }
+
+  protected ouvrirVenteComptoir(): void {
+    this.erreurVenteComptoir.set(null);
+    this.modalVenteComptoirOuvert.set(true);
+  }
+
+  protected enregistrerVenteComptoir(requete: CommandeCreationRequest): void {
+    this.enCoursVenteComptoir.set(true);
+    this.erreurVenteComptoir.set(null);
+    this.commandeService.creer(requete).subscribe({
+      next: (creee) => {
+        if (requete.typeCommande === 'DIRECTE' && creee.montantTotal > 0) {
+          const detailPains = (creee.lignes || [])
+            .map((l) => `${l.quantite}x ${l.produitNom}`)
+            .join(', ');
+          this.paiementService
+            .creer({
+              montant: creee.montantTotal,
+              modePaiement: 'ESPECES',
+              remarques: `Vente comptoir (${detailPains || 'Boutique'}) - Caissier : ${creee.livreurNom || 'Employé'}`,
+            })
+            .subscribe({
+              next: () => {
+                this.enCoursVenteComptoir.set(false);
+                this.modalVenteComptoirOuvert.set(false);
+                this.soundService.jouerSonCaisse();
+                this.afficherNotification(`Vente comptoir de ${creee.montantTotal.toLocaleString()} FCFA encaissée en caisse.`);
+                this.chargerDonnees();
+              },
+              error: () => {
+                this.enCoursVenteComptoir.set(false);
+                this.modalVenteComptoirOuvert.set(false);
+                this.chargerDonnees();
+              },
+            });
+        } else {
+          this.enCoursVenteComptoir.set(false);
+          this.modalVenteComptoirOuvert.set(false);
+          this.afficherNotification(`Commande enregistrée (${creee.montantTotal.toLocaleString()} FCFA).`);
+          this.chargerDonnees();
+        }
+      },
+      error: (err) => {
+        this.enCoursVenteComptoir.set(false);
+        this.erreurVenteComptoir.set(messageErreur(err));
+      },
+    });
   }
 
   protected ouvrirModalEncaissement(): void {

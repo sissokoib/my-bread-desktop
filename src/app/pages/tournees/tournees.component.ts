@@ -43,15 +43,13 @@ export class TourneesComponent implements OnInit {
   protected readonly tourneePourCloture = signal<Tournee | null>(null);
   protected readonly tourneePourVersement = signal<Tournee | null>(null);
 
-  protected readonly livreursActifs = computed(() =>
-    this.utilisateurs().filter(
-      (u) =>
-        u.role === 'LIVREUR' &&
-        u.actif &&
-        (!u.poste || u.poste.toLowerCase().includes('livreur')) &&
-        !u.nom.toLowerCase().includes('djelimakan'),
-    ),
-  );
+  protected readonly livreursActifs = computed(() => {
+    const tous = this.utilisateurs().filter((u) => u.actif && u.role !== 'SUPER_ADMIN' && u.role !== 'PDG');
+    const livreurs = tous.filter(
+      (u) => u.role === 'LIVREUR' || (u.poste && u.poste.toLowerCase().includes('livreur')),
+    );
+    return livreurs.length > 0 ? livreurs : tous;
+  });
 
   protected readonly produitsActifs = computed(() =>
     this.produits().filter((p) => p.actif),
