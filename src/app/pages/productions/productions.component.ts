@@ -3,43 +3,15 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { catchError, forkJoin, of } from 'rxjs';
 import { ProductionDialogComponent } from '../../dialogs/production-dialog.component';
+import { ConsommableFournil } from '../../models/consommable.model';
 import { Production, StockDisponible } from '../../models/operations.model';
 import { Produit } from '../../models/produit.model';
 import { CommandeService } from '../../services/commande.service';
+import { ConsommableService } from '../../services/consommable.service';
 import { ApprovisionnementFarine, BilanFarine, FarineService } from '../../services/farine.service';
 import { messageErreur } from '../../services/message-erreur';
 import { ProductionService } from '../../services/production.service';
 import { ProduitService } from '../../services/produit.service';
-
-export interface IntrantFournil {
-  id: string;
-  nom: string;
-  unite: string;
-  quantite: number;
-  seuilAlerte: number;
-  icone: string;
-}
-
-export const STORAGE_INTRANTS_KEY = 'mybread_intrants_fournil_v1';
-
-const INTRANTS_PAR_DEFAUT: IntrantFournil[] = [
-  { id: 'levure', nom: 'Levure sèche boulangère', unite: 'paquets (500g)', quantite: 18, seuilAlerte: 6, icone: 'science' },
-  { id: 'sel', nom: 'Sel fin de panification', unite: 'sacs (25kg)', quantite: 5, seuilAlerte: 2, icone: 'grain' },
-  { id: 'ameliorant', nom: 'Améliorant de panification', unite: 'sachets (1kg)', quantite: 10, seuilAlerte: 4, icone: 'auto_awesome' },
-  { id: 'huile', nom: 'Huile / Matière grasse', unite: 'bidons (20L)', quantite: 3, seuilAlerte: 1, icone: 'water_drop' },
-  { id: 'energie', nom: 'Bois / Gaz du four', unite: 'charges / bouteilles', quantite: 8, seuilAlerte: 3, icone: 'local_fire_department' },
-];
-
-export function chargerIntrantsFournil(): IntrantFournil[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_INTRANTS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {}
-  return INTRANTS_PAR_DEFAUT;
-}
 
 @Component({
   selector: 'app-productions',
@@ -52,18 +24,29 @@ export class ProductionsComponent implements OnInit {
   private readonly produitService = inject(ProduitService);
   private readonly farineService = inject(FarineService);
   private readonly commandeService = inject(CommandeService);
+  private readonly consommableService = inject(ConsommableService);
 
   protected readonly productions = signal<Production[]>([]);
   protected readonly produits = signal<Produit[]>([]);
   protected readonly stocksJour = signal<StockDisponible[]>([]);
   protected readonly bilanFarine = signal<BilanFarine | null>(null);
   protected readonly approvisionnements = signal<ApprovisionnementFarine[]>([]);
-  protected readonly intrants = signal<IntrantFournil[]>(chargerIntrantsFournil());
+  protected readonly intrants = signal<ConsommableFournil[]>([]);
   protected readonly dateFiltre = signal(new Date().toISOString().slice(0, 10));
   protected readonly dialogOuvert = signal(false);
   protected readonly dialogFarineOuvert = signal(false);
+  protected readonly dialogConsommableOuvert = signal(false);
   protected readonly erreur = signal<string | null>(null);
+  protected readonly notification = signal<string | null>(null);
   protected readonly enCoursFarine = signal(false);
+
+  protected nouveauConsommable = {
+    nom: '',
+    unite: 'unités',
+    quantite: 5,
+    seuilAlerte: 2,
+    icone: 'inventory_2',
+  };
 
   /** Seuil standard de rendement attendu par sac de 50kg (pains / sac). */
   protected readonly seuilRendementStandard = 280;
@@ -99,7 +82,7 @@ export class ProductionsComponent implements OnInit {
   );
 
   protected readonly nbIntrantsEnAlerte = computed(() =>
-    this.intrants().filter((i) => i.quantite <= i.seuilAlerte).length,
+    this.intrants().filter((i) => i.enAlerte || i.besoinReappro || i.quantite <= i.seuilAlerte).length,
   );
 
   protected rendementFournee(p: Production): number {
@@ -110,14 +93,75 @@ export class ProductionsComponent implements OnInit {
     return 0;
   }
 
-  protected ajusterIntrant(id: string, delta: number): void {
-    const maj = this.intrants().map((i) =>
-      i.id === id ? { ...i, quantite: Math.max(0, i.quantite + delta) } : i,
+  protected ajusterIntrant(id: number, delta: number): void {
+    this.consommableService.ajuster(id, { delta }).subscribe({
+      next: (maj) => {
+        this.intrants.update((liste) => liste.map((i) => (i.id === maj.id ? maj : i)));
+      },
+      error: (err) => this.erreur.set(messageErreur(err)),
+    });
+  }
+
+  protected signalerBesoinPdg(item: ConsommableFournil): void {
+    if (item.besoinReappro) {
+      this.consommableService
+        .signalerUrgence(item.id, { besoinReappro: false })
+        .subscribe({
+          next: (maj) => {
+            this.intrants.update((liste) => liste.map((i) => (i.id === maj.id ? maj : i)));
+            this.afficherNotification(`Alerte de réapprovisionnement levée pour « ${item.nom} ».`);
+          },
+          error: (err) => this.erreur.set(messageErreur(err)),
+        });
+      return;
+    }
+
+    const note = prompt(
+      `Signaler au PDG un besoin urgent pour « ${item.nom} » (Stock actuel : ${item.quantite} ${item.unite}) :`,
+      `Stock bas (${item.quantite} ${item.unite} restant) — réapprovisionnement urgent souhaité`,
     );
-    this.intrants.set(maj);
-    try {
-      localStorage.setItem(STORAGE_INTRANTS_KEY, JSON.stringify(maj));
-    } catch {}
+    if (note === null) return;
+
+    this.consommableService
+      .signalerUrgence(item.id, {
+        besoinReappro: true,
+        noteUrgence: note.trim() || `Besoin urgent : ${item.nom}`,
+      })
+      .subscribe({
+        next: (maj) => {
+          this.intrants.update((liste) => liste.map((i) => (i.id === maj.id ? maj : i)));
+          this.afficherNotification(`📢 Besoin de « ${item.nom} » signalé directement sur le Cockpit du PDG.`);
+        },
+        error: (err) => this.erreur.set(messageErreur(err)),
+      });
+  }
+
+  protected creerConsommable(): void {
+    if (!this.nouveauConsommable.nom.trim()) return;
+    this.consommableService
+      .creer({
+        nom: this.nouveauConsommable.nom.trim(),
+        unite: this.nouveauConsommable.unite.trim() || 'unités',
+        quantite: Math.max(0, this.nouveauConsommable.quantite || 0),
+        seuilAlerte: Math.max(0, this.nouveauConsommable.seuilAlerte || 1),
+        icone: this.nouveauConsommable.icone || 'inventory_2',
+      })
+      .subscribe({
+        next: (cree) => {
+          this.intrants.update((liste) => [...liste, cree]);
+          this.dialogConsommableOuvert.set(false);
+          this.nouveauConsommable = { nom: '', unite: 'unités', quantite: 5, seuilAlerte: 2, icone: 'inventory_2' };
+          this.afficherNotification(`Consommable « ${cree.nom} » ajouté au suivi fournil.`);
+        },
+        error: (err) => this.erreur.set(messageErreur(err)),
+      });
+  }
+
+  private afficherNotification(msg: string): void {
+    this.notification.set(msg);
+    setTimeout(() => {
+      if (this.notification() === msg) this.notification.set(null);
+    }, 4500);
   }
 
   protected filtrerDateRapide(cible: 'AUJOURDHUI' | 'HIER' | 'TOUT'): void {
@@ -138,13 +182,15 @@ export class ProductionsComponent implements OnInit {
       stocksJour: this.commandeService.stockDisponible(this.dateFiltre() || undefined).pipe(catchError(() => of([]))),
       bilanFarine: this.farineService.obtenirBilan().pipe(catchError(() => of(null))),
       approvisionnements: this.farineService.listerApprovisionnements().pipe(catchError(() => of([]))),
+      consommables: this.consommableService.lister().pipe(catchError(() => of([] as ConsommableFournil[]))),
     }).subscribe({
-      next: ({ productions, produits, stocksJour, bilanFarine, approvisionnements }) => {
+      next: ({ productions, produits, stocksJour, bilanFarine, approvisionnements, consommables }) => {
         this.productions.set(productions);
         this.produits.set(produits);
         this.stocksJour.set(stocksJour);
         if (bilanFarine) this.bilanFarine.set(bilanFarine);
         this.approvisionnements.set(approvisionnements);
+        this.intrants.set(consommables);
       },
       error: (err) => this.erreur.set(messageErreur(err)),
     });
@@ -183,8 +229,14 @@ export class ProductionsComponent implements OnInit {
   }
 
   protected supprimer(p: Production): void {
+    if (!confirm(`Supprimer la fournée #${p.id} du ${p.dateProduction} (${p.totalQuantite} pains) ?`)) {
+      return;
+    }
     this.productionService.supprimer(p.id).subscribe({
-      next: () => this.chargerProductions(),
+      next: () => {
+        this.afficherNotification(`Fournée #${p.id} supprimée.`);
+        this.chargerProductions();
+      },
       error: (err) => this.erreur.set(messageErreur(err)),
     });
   }
@@ -195,12 +247,14 @@ export class ProductionsComponent implements OnInit {
       stocksJour: this.commandeService.stockDisponible(this.dateFiltre() || undefined).pipe(catchError(() => of([]))),
       bilanFarine: this.farineService.obtenirBilan().pipe(catchError(() => of(null))),
       approvisionnements: this.farineService.listerApprovisionnements().pipe(catchError(() => of([]))),
+      consommables: this.consommableService.lister().pipe(catchError(() => of([] as ConsommableFournil[]))),
     }).subscribe({
-      next: ({ productions, stocksJour, bilanFarine, approvisionnements }) => {
+      next: ({ productions, stocksJour, bilanFarine, approvisionnements, consommables }) => {
         this.productions.set(productions);
         this.stocksJour.set(stocksJour);
         if (bilanFarine) this.bilanFarine.set(bilanFarine);
         this.approvisionnements.set(approvisionnements);
+        this.intrants.set(consommables);
         this.erreur.set(null);
       },
       error: (err) => this.erreur.set(messageErreur(err)),

@@ -233,6 +233,79 @@
   background: #f3f4f6;
 }
 
+.btn-action-comptoir {
+  background: linear-gradient(135deg, #d97706, #b45309);
+  color: white;
+  border: none;
+  padding: 0.38rem 0.5rem;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 0.74rem;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  transition: transform 0.15s ease;
+}
+
+.btn-action-comptoir:hover {
+  transform: translateY(-1px);
+}
+
+.caisse-main-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.15rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.caisse-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border: 1.5px solid #e5e7eb;
+  border-radius: 10px;
+  background: #f9fafb;
+  color: #4b5563;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.caisse-tab-btn:hover {
+  background: #fef7ed;
+  border-color: #f59e0b;
+  color: #78350f;
+}
+
+.caisse-tab-btn.active {
+  background: #2c221e;
+  border-color: #2c221e;
+  color: #ffffff;
+}
+
+.tab-pill-count {
+  background: rgba(255, 255, 255, 0.2);
+  color: inherit;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.caisse-tab-btn:not(.active) .tab-pill-count {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+.caisse-tab-btn:not(.active) .tab-pill-red {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
 /* JOURNAL DE CAISSE */
 .journal-section {
   background: var(--surface, #ffffff);

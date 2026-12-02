@@ -1,13 +1,12 @@
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import {
   BilanProduitTournee,
-  MotifRetour,
   RetourPainItem,
-  RetourPainRequest,
   Tournee,
 } from '../../models/operations.model';
 import { Produit } from '../../models/produit.model';
@@ -51,18 +50,9 @@ interface LigneDecompteLivreur {
   retours: RetourPainItem[];
 }
 
-interface SaisieRetourModal {
-  produitId: number;
-  produitNom: string;
-  prixVente: number;
-  quantiteChargee: number;
-  quantiteRetournee: number;
-  motif: MotifRetour;
-}
-
 @Component({
   selector: 'app-bulletins',
-  imports: [CommonModule, FormsModule, DecimalPipe],
+  imports: [CommonModule, FormsModule, DecimalPipe, RouterLink],
   templateUrl: './bulletins.component.html',
   styleUrl: './bulletins.component.css',
 })
@@ -85,12 +75,6 @@ export class BulletinsComponent implements OnInit {
   protected readonly notificationSucces = signal<string | null>(null);
   protected readonly enCoursExport = signal(false);
   protected readonly enCoursExportPdf = signal(false);
-  protected readonly enCoursAction = signal(false);
-  protected readonly erreurModal = signal<string | null>(null);
-
-  // Modals
-  protected readonly modalRetourOuvert = signal(false);
-  protected readonly modalInvenduFournilOuvert = signal(false);
 
   // Filtres
   protected readonly typePeriode = signal<TypeFiltrePeriode>('JOURNALIER');
@@ -99,23 +83,6 @@ export class BulletinsComponent implements OnInit {
   protected moisChoisi = new Date().toISOString().substring(0, 7);
   protected anneeChoisie = new Date().getFullYear();
   protected readonly livreurFiltreId = signal<number | null>(null);
-
-  // Formulaire Retour Livreur
-  protected retourForm = {
-    livreurId: null as number | null,
-    tourneeId: null as number | null,
-    remarques: '',
-  };
-  protected saisiesRetourModal = signal<SaisieRetourModal[]>([]);
-
-  // Formulaire Invendu Fournil
-  protected formInvendu = {
-    date: new Date().toISOString().substring(0, 10),
-    produitId: null as number | null,
-    quantite: 1,
-    motif: 'FIN_DE_JOURNEE' as const,
-    remarques: '',
-  };
 
   // Nom de la boulangerie connectée
   protected readonly boulangerieNom = computed(() => {
@@ -132,13 +99,6 @@ export class BulletinsComponent implements OnInit {
     const id = this.livreurFiltreId();
     if (!id) return null;
     return this.livreurs().find((l) => l.id === id) || null;
-  });
-
-  // Tournées du livreur choisi pour le modal retour
-  protected readonly tourneesDuLivreurModal = computed(() => {
-    const livId = this.retourForm.livreurId;
-    if (!livId) return [];
-    return this.tournees().filter((t) => t.livreurId === livId);
   });
 
   // Lignes de décompte filtrées
@@ -325,148 +285,6 @@ export class BulletinsComponent implements OnInit {
     window.print();
   }
 
-  protected calculerVendu(charge: number, retour: number): number {
-    return Math.max(0, (charge || 0) - (retour || 0));
-  }
-
-  // ==============================================================
-  // ACTIONS MODAL RETOUR LIVREUR
-  // ==============================================================
-  protected ouvrirModalRetour(): void {
-    this.erreurModal.set(null);
-    const livId = this.livreurFiltreId() || (this.livreurs()[0] ? this.livreurs()[0].id : null);
-    this.retourForm.livreurId = livId;
-    this.retourForm.tourneeId = null;
-    this.retourForm.remarques = '';
-    this.saisiesRetourModal.set([]);
-
-    if (livId) {
-      this.auChangementLivreurRetour(livId);
-    }
-    this.modalRetourOuvert.set(true);
-  }
-
-  protected auChangementLivreurRetour(livId: number | null): void {
-    this.retourForm.livreurId = livId;
-    const tournees = this.tournees().filter((t) => t.livreurId === livId);
-    if (tournees.length > 0) {
-      const tChoisie = tournees[0];
-      this.retourForm.tourneeId = tChoisie.id;
-      this.auChangementTourneeRetour(tChoisie.id);
-    } else {
-      this.retourForm.tourneeId = null;
-      this.saisiesRetourModal.set([]);
-    }
-  }
-
-  protected auChangementTourneeRetour(tourneeId: number | null): void {
-    if (!tourneeId) {
-      this.saisiesRetourModal.set([]);
-      return;
-    }
-    const t = this.tournees().find((x) => x.id === tourneeId);
-    if (!t) return;
-
-    const saisies: SaisieRetourModal[] = (t.bilansProduits || []).map((bp) => {
-      const prod = this.produits().find((p) => p.id === bp.produitId);
-      const retoursExistants = (t.retours || [])
-        .filter((r) => r.produitId === bp.produitId)
-        .reduce((sum, r) => sum + r.quantite, 0);
-
-      return {
-        produitId: bp.produitId,
-        produitNom: bp.produitNom,
-        prixVente: prod ? prod.prixVente : 250,
-        quantiteChargee: bp.quantiteChargee || 0,
-        quantiteRetournee: retoursExistants || bp.quantiteRetournee || 0,
-        motif: 'INVENDU',
-      };
-    });
-
-    this.saisiesRetourModal.set(saisies);
-  }
-
-  protected validerRetourLivreur(): void {
-    const tId = this.retourForm.tourneeId;
-    if (!tId) return;
-
-    const retours: RetourPainRequest[] = this.saisiesRetourModal()
-      .filter((s) => s.quantiteRetournee > 0)
-      .map((s) => ({
-        produitId: s.produitId,
-        quantite: Math.round(s.quantiteRetournee),
-        motif: s.motif,
-      }));
-
-    this.enCoursAction.set(true);
-    this.erreurModal.set(null);
-
-    this.tourneeService
-      .cloturer(tId, {
-        retours,
-        remarques: this.retourForm.remarques.trim() || 'Retours enregistrés et déduits',
-      })
-      .subscribe({
-        next: (tourneeMaj) => {
-          this.enCoursAction.set(false);
-          this.modalRetourOuvert.set(false);
-          const totalRetours = retours.reduce((sum, r) => sum + r.quantite, 0);
-          this.notificationSucces.set(
-            `Retour de ${totalRetours} pain(s) enregistré pour ${tourneeMaj.livreurNom}. Déduit du bulletin avec succès.`,
-          );
-          this.chargerDonnees();
-        },
-        error: (err) => {
-          this.enCoursAction.set(false);
-          this.erreurModal.set(messageErreur(err));
-        },
-      });
-  }
-
-  // ==============================================================
-  // ACTIONS MODAL INVENDUS DU FOURNIL (BOUTIQUE)
-  // ==============================================================
-  protected ouvrirModalInvenduFournil(): void {
-    this.formInvendu = {
-      date: this.dateJournaliere || new Date().toISOString().substring(0, 10),
-      produitId: this.produits()[0] ? this.produits()[0].id : null,
-      quantite: 1,
-      motif: 'FIN_DE_JOURNEE',
-      remarques: '',
-    };
-    this.modalInvenduFournilOuvert.set(true);
-  }
-
-  protected validerInvenduFournil(): void {
-    const prodId = this.formInvendu.produitId;
-    if (!prodId || this.formInvendu.quantite <= 0) return;
-
-    const prod = this.produits().find((p) => p.id === prodId);
-    const nom = prod ? prod.nom : 'Pain';
-    const prix = prod ? prod.prixVente : 250;
-
-    const nouvelInvendu: InvenduFournil = {
-      id: 'inv_' + Date.now(),
-      date: this.formInvendu.date,
-      produitId: prodId,
-      produitNom: nom,
-      quantite: Math.round(this.formInvendu.quantite),
-      valeurEstimee: Math.round(this.formInvendu.quantite * prix),
-      motif: this.formInvendu.motif,
-      remarques: this.formInvendu.remarques.trim() || undefined,
-      dateCreation: new Date().toISOString(),
-    };
-
-    const liste = [nouvelInvendu, ...this.invendusFournil()];
-    this.invendusFournil.set(liste);
-    this.sauvegarderInvendusFournilLocaux(liste);
-
-    this.modalInvenduFournilOuvert.set(false);
-    this.notificationSucces.set(
-      `Invendu de ${nouvelInvendu.quantite} × « ${nom} » enregistré au fournil.`,
-    );
-  }
-
   private chargerInvendusFournilLocaux(): void {
     try {
       const brute = localStorage.getItem(STORAGE_INVENDUS_FOURNIL);
@@ -475,14 +293,6 @@ export class BulletinsComponent implements OnInit {
       }
     } catch (e) {
       console.warn('Impossible de charger les invendus du fournil', e);
-    }
-  }
-
-  private sauvegarderInvendusFournilLocaux(liste: InvenduFournil[]): void {
-    try {
-      localStorage.setItem(STORAGE_INVENDUS_FOURNIL, JSON.stringify(liste));
-    } catch (e) {
-      console.warn('Erreur sauvegarde invendus fournil', e);
     }
   }
 

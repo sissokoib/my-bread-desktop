@@ -2,74 +2,100 @@
       <div class="clay-auth-card">
         <!-- ==============================================================
              COLONNE GAUCHE (VISUEL) :
-             ANIMATION DU PAIN EN LÉVITATION, CARROUSEL, BADGES FLOTTANTS
-             ET DÉFILEMENT CONTINU DE TEXTE
+             INSPIRÉE DE L'INTERFACE BOULTRACK AVEC IDENTITÉ "MY BREAD"
+             ET CARROUSEL FLUIDE DU PAIN EN DÉFILEMENT
              ============================================================== -->
         <div
           class="clay-illustration-pane"
           (mouseenter)="pauseDefilement(true)"
           (mouseleave)="pauseDefilement(false)"
         >
-          <!-- Logo & Marque en haut à gauche -->
-          <div class="visual-brand-top">
-            <div class="brand-logo-circle">
-              <img src="images/pain-illustration.png" alt="My Bread" class="login-mini-logo" />
-            </div>
-            <div class="visual-brand-name">
-              <strong>My Bread</strong>
-              <span>Fournil &amp; Distribution</span>
+          <!-- Épi de blé décoratif en filigrane (Watermark en arrière-plan) -->
+          <svg class="boul-watermark-wheat" viewBox="0 0 160 220" fill="none" aria-hidden="true">
+            <path d="M30 215C55 175 85 125 120 50" stroke="#F4C298" stroke-width="3.5" stroke-linecap="round"/>
+            <path d="M75 145C58 140 48 123 57 110C66 97 83 106 93 119C87 131 81 142 75 145Z" fill="#F4C298" fill-opacity="0.32"/>
+            <path d="M96 110C79 105 69 88 78 75C87 62 104 71 114 84C108 96 102 107 96 110Z" fill="#F4C298" fill-opacity="0.4"/>
+            <path d="M118 75C101 70 91 53 100 40C109 27 126 36 136 49C130 61 124 72 118 75Z" fill="#F4C298" fill-opacity="0.45"/>
+            <path d="M98 135C115 140 125 157 116 170C107 183 90 174 80 161C86 149 92 138 98 135Z" fill="#F4C298" fill-opacity="0.28"/>
+            <path d="M120 100C137 105 147 122 138 135C129 148 112 139 102 126C108 114 114 103 120 100Z" fill="#F4C298" fill-opacity="0.35"/>
+          </svg>
+
+          <!-- 1. Logo & Marque officielle "My Bread" -->
+          <div class="boul-brand-top">
+            <img
+              src="images/logo-my-bread.png"
+              alt="Logo My Bread"
+              class="boul-top-logo-img"
+            />
+            <div class="boul-brand-title">
+              <span class="boul-brand-my">My</span><span class="boul-brand-bread">Bread</span>
             </div>
           </div>
 
-          <!-- Scène centrale avec le pain en animation 3D et badges flottants -->
-          <div class="bread-stage">
-            <!-- Halo lumineux doré -->
-            <div class="bread-glow-halo"></div>
+          <!-- 2. Titre "Bienvenue !" & Sous-titre -->
+          <div class="boul-welcome-block">
+            <h1 class="boul-main-title">Bienvenue !</h1>
+            <p class="boul-main-subtitle">
+              Connectez-vous à votre espace de gestion de stocks et de ventes.
+            </p>
+          </div>
 
-            <!-- Arche pêche chaude en arrière-plan -->
-            <div class="clay-arch-silhouette"></div>
+          <!-- 3. Scène centrale avec défilement de pain -->
+          <div class="boul-stage">
+            <!-- Rayons / étincelles au-dessus du pain -->
+            <div class="boul-sparks-ray" aria-hidden="true">
+              <span class="spark spark-1"></span>
+              <span class="spark spark-2"></span>
+              <span class="spark spark-3"></span>
+            </div>
 
-            <!-- Carrousel avec l'image du pain doré qui défile -->
-            <div class="bread-carousel">
-              <div class="bread-track" [style.transform]="'translateX(-' + slideActive() * 100 + '%)'">
+            <!-- Carrousel avec défilement fluide du pain -->
+            <div class="boul-carousel">
+              <div class="boul-track" [style.transform]="'translateX(-' + slideActive() * 100 + '%)'">
                 @for (slide of slides; track slide.titre; let i = $index) {
-                  <figure class="bread-slide" [class.is-active]="i === slideActive()">
-                    <div class="bread-img-wrap">
-                      <img class="bread-img" [src]="slide.image" [alt]="slide.titre" draggable="false" />
+                  <div class="boul-slide" [class.is-active]="i === slideActive()">
+                    <div class="boul-img-box">
+                      <img class="boul-bread-img" [src]="slide.image" [alt]="slide.titre" draggable="false" />
                     </div>
-                    <figcaption class="bread-caption">
-                      <span class="bread-caption-tag">{{ slide.tag }}</span>
-                      <span class="bread-caption-title">{{ slide.titre }}</span>
-                    </figcaption>
-                  </figure>
+                  </div>
                 }
               </div>
             </div>
 
-            <!-- Ombre au sol synchronisée avec le flottement du pain -->
-            <div class="bread-floor-shadow"></div>
-
-            <!-- Pastilles de navigation du défilement -->
-            <div class="bread-dots">
+            <!-- Pastilles de défilement (dots) -->
+            <div class="boul-dots">
               @for (slide of slides; track slide.titre; let i = $index) {
                 <button
                   type="button"
-                  class="bread-dot"
+                  class="boul-dot"
                   [class.is-active]="i === slideActive()"
                   (click)="allerA(i)"
-                  [attr.aria-label]="'Afficher : ' + slide.titre"
+                  [attr.aria-label]="'Afficher diapositive ' + (i + 1)"
                 ></button>
               }
             </div>
           </div>
 
-          <!-- Bandeau de texte défilant en continu (Marquee) -->
-          <div class="bread-marquee" aria-hidden="true">
-            <div class="bread-marquee-track">
+          <!-- 4. Carte badge de réassurance avec bouclier orange -->
+          <div class="boul-reassurance-card">
+            <div class="boul-shield-badge">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+                <path d="M12 2L4 5V11.5C4 16.5 7.4 21.2 12 22.5C16.6 21.2 20 16.5 20 11.5V5L12 2Z" fill="#EA580C"/>
+                <path d="M8.8 11.8L11 14L15.4 9.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <p class="boul-reassurance-text">
+              Gérez facilement vos stocks, suivez vos ventes et développez votre activité.
+            </p>
+          </div>
+
+          <!-- 5. Marquee défilant de produits et viennoiseries -->
+          <div class="boul-marquee" aria-hidden="true">
+            <div class="boul-marquee-track">
               @for (copie of [0, 1]; track copie) {
                 @for (produit of produitsDefilants; track produit) {
-                  <span class="bread-marquee-item">{{ produit }}</span>
-                  <span class="bread-marquee-sep">•</span>
+                  <span class="boul-marquee-item">{{ produit }}</span>
+                  <span class="boul-marquee-sep">•</span>
                 }
               }
             </div>
@@ -78,19 +104,17 @@
 
         <!-- ==============================================================
              COLONNE DROITE (FORMULAIRE) :
-             ÉPURÉ, MODERNE, CLAIR ET SANS SURCHARGE D'INFORMATIONS
+             ÉPURÉ, MODERNE, CLAIR AVEC LE LOGO OFFICIEL AU-DESSUS DE CONNEXION
              ============================================================== -->
         <div class="clay-form-pane">
           <div class="clay-form-inner">
-            <!-- En-tête mobile (pain visible sur smartphone) -->
-            <div class="mobile-bread-hero" aria-hidden="true">
-              <div class="mobile-arch-mini">
-                <img src="images/pain-3d.png" alt="Pain doré" class="mobile-bread-img" />
-              </div>
+            <!-- Logo officiel My Bread placé au-dessus du mot Connexion -->
+            <div class="login-form-logo-box">
+              <img src="images/logo-my-bread.png" alt="My Bread Logo" class="login-form-logo-img" />
             </div>
 
-            <h1 class="clay-welcome-title">Bienvenue !</h1>
-            <p class="clay-welcome-sub">Connectez-vous pour piloter vos stocks, tournées et décomptes.</p>
+            <h2 class="clay-welcome-title">Connexion</h2>
+            <p class="clay-welcome-sub">Entrez vos identifiants pour accéder à votre espace de gestion.</p>
 
             <!-- Alerte d'erreur -->
             @if (erreur()) {

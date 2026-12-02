@@ -2,10 +2,11 @@ import { Component, EventEmitter, OnInit, Output, computed, inject, signal } fro
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
-import { chargerIntrantsFournil } from '../../pages/productions/productions.component';
+import { ConsommableFournil } from '../../models/consommable.model';
 import { resoudreUrlPhoto } from '../../services/api.config';
 import { AuthService } from '../../services/auth.service';
 import { CommandeService } from '../../services/commande.service';
+import { ConsommableService } from '../../services/consommable.service';
 import { FarineService } from '../../services/farine.service';
 import { TourneeService } from '../../services/tournee.service';
 
@@ -30,6 +31,7 @@ export class HeaderComponent implements OnInit {
   private readonly farineService = inject(FarineService);
   private readonly commandeService = inject(CommandeService);
   private readonly tourneeService = inject(TourneeService);
+  private readonly consommableService = inject(ConsommableService);
 
   protected readonly utilisateur = this.auth.utilisateur;
   @Output() readonly toggleMenu = new EventEmitter<void>();
@@ -57,7 +59,8 @@ export class HeaderComponent implements OnInit {
       bilanFarine: this.farineService.obtenirBilan().pipe(catchError(() => of(null))),
       commandes: this.commandeService.lister().pipe(catchError(() => of([]))),
       tournees: this.tourneeService.lister(aujourdhui).pipe(catchError(() => of([]))),
-    }).subscribe(({ bilanFarine, commandes, tournees }) => {
+      consommables: this.consommableService.lister().pipe(catchError(() => of([] as ConsommableFournil[]))),
+    }).subscribe(({ bilanFarine, commandes, tournees, consommables }) => {
       const liste: AlerteHeader[] = [];
 
       if (bilanFarine && (bilanFarine.alerteStockBas || bilanFarine.stockFarineSacs <= 10)) {
@@ -71,11 +74,13 @@ export class HeaderComponent implements OnInit {
         });
       }
 
-      const intrantsBas = chargerIntrantsFournil().filter((i) => i.quantite <= i.seuilAlerte);
+      const intrantsBas = (consommables || []).filter(
+        (i) => i.besoinReappro || i.enAlerte || i.quantite <= i.seuilAlerte,
+      );
       if (intrantsBas.length > 0) {
         liste.push({
           id: 'intrants-bas',
-          titre: `${intrantsBas.length} intrant(s) du fournil en stock bas`,
+          titre: `${intrantsBas.length} consommable(s) du fournil en alerte`,
           detail: intrantsBas.map((i) => `${i.nom} (${i.quantite})`).join(', '),
           lien: '/productions',
           niveau: 'warn',
@@ -146,9 +151,13 @@ export class HeaderComponent implements OnInit {
     } else if (q.includes('dep') || q.includes('charg') || q.includes('farine') || q.includes('intrant')) {
       void this.router.navigate(['/depenses']);
     } else if (q.includes('tarif') || q.includes('baguette') || q.includes('prix')) {
-      void this.router.navigate(['/produits']);
+      void this.router.navigate(['/parametres'], { queryParams: { tab: 'produits' } });
+    } else if (q.includes('zone') || q.includes('quartier')) {
+      void this.router.navigate(['/parametres'], { queryParams: { tab: 'zones' } });
+    } else if (q.includes('param')) {
+      void this.router.navigate(['/parametres']);
     } else if (q.includes('util') || q.includes('equipe') || q.includes('user') || q.includes('compte') || q.includes('ration') || q.includes('avance')) {
-      void this.router.navigate(['/utilisateurs']);
+      void this.router.navigate(['/parametres'], { queryParams: { tab: 'equipes' } });
     } else if (q.includes('prof') || q.includes('photo') || q.includes('mot de passe')) {
       void this.router.navigate(['/profil']);
     } else if (q.includes('super') || q.includes('back') || q.includes('boulangerie') || q.includes('abonnement')) {

@@ -645,15 +645,30 @@
                     <a [href]="'tel:' + u.telephone" class="user-phone-link">{{ u.telephone }}</a>
                   </td>
                   <td>
-                    <!-- TAG VISUEL DISTINCTIF DE BOULANGERIE -->
-                    <span
-                      class="bakery-identity-pill"
-                      [style.border-color]="couleurBoulangerie(u.boulangerieNom)"
-                      [style.background]="fondBoulangerie(u.boulangerieNom)"
-                    >
-                      <span class="bakery-bullet" [style.background]="couleurBoulangerie(u.boulangerieNom)"></span>
-                      <span class="bakery-name-label">{{ u.boulangerieNom || 'Plateforme SaaS Globale' }}</span>
-                    </span>
+                    <!-- TAG VISUEL DISTINCTIF DE BOULANGERIE (SUPPORT MULTI-BOULANGERIES POUR LES PDG) -->
+                    @if (u.role === 'PDG' && nomsBoulangeriesUtilisateur(u).length > 1) {
+                      <div style="display: flex; flex-wrap: wrap; gap: 4px">
+                        @for (nomB of nomsBoulangeriesUtilisateur(u); track nomB) {
+                          <span
+                            class="bakery-identity-pill"
+                            [style.border-color]="couleurBoulangerie(nomB)"
+                            [style.background]="fondBoulangerie(nomB)"
+                          >
+                            <span class="bakery-bullet" [style.background]="couleurBoulangerie(nomB)"></span>
+                            <span class="bakery-name-label">{{ nomB }}</span>
+                          </span>
+                        }
+                      </div>
+                    } @else {
+                      <span
+                        class="bakery-identity-pill"
+                        [style.border-color]="couleurBoulangerie(u.boulangerieNom)"
+                        [style.background]="fondBoulangerie(u.boulangerieNom)"
+                      >
+                        <span class="bakery-bullet" [style.background]="couleurBoulangerie(u.boulangerieNom)"></span>
+                        <span class="bakery-name-label">{{ u.boulangerieNom || 'Plateforme SaaS Globale' }}</span>
+                      </span>
+                    }
                   </td>
                   <td>
                     <select

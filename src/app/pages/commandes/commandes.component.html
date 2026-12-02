@@ -1,20 +1,14 @@
 <div class="page-header">
   <div>
-    <h1>Ventes de la caisse &amp; Commandes clients</h1>
+    <h1>Commandes &amp; Réservations Clients</h1>
     <p class="page-sub">
-      Recensez les ventes directes effectuées à la caisse de la boulangerie ainsi que les commandes passées par vos clients.
+      Gérez les réservations de vos clients réguliers, boutiques et événements.
+      <a routerLink="/caisse" style="color: #B45309; font-weight: 700; text-decoration: none; margin-left: 6px">
+        Astuce : les ventes rapides au comptoir se font dans Caisse &amp; Dépenses →
+      </a>
     </p>
   </div>
   <div class="actions" style="display: flex; gap: 0.6rem; flex-wrap: wrap">
-    <button
-      type="button"
-      class="btn-secondary"
-      style="display: inline-flex; align-items: center; gap: 6px; font-weight: 700"
-      (click)="ouvrirCreation('DIRECTE')"
-    >
-      <span class="material-symbols-outlined" style="font-size: 1.1rem">point_of_sale</span>
-      + Vente de la caisse
-    </button>
     <button
       type="button"
       class="btn-primary"
@@ -24,6 +18,14 @@
       <span class="material-symbols-outlined" style="font-size: 1.1rem">assignment_add</span>
       + Nouvelle commande client
     </button>
+    <a
+      routerLink="/caisse"
+      class="btn-secondary"
+      style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 700"
+    >
+      <span class="material-symbols-outlined" style="font-size: 1.1rem">point_of_sale</span>
+      Comptoir Express (Caisse)
+    </a>
   </div>
 </div>
 

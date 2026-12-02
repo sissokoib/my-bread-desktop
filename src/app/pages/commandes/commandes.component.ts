@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { CommandeDialogComponent } from '../../dialogs/commande-dialog.component';
 import {
   Commande,
@@ -13,7 +14,7 @@ import { PaiementService } from '../../services/paiement.service';
 
 @Component({
   selector: 'app-commandes',
-  imports: [FormsModule, DecimalPipe, CommandeDialogComponent],
+  imports: [FormsModule, DecimalPipe, RouterLink, CommandeDialogComponent],
   templateUrl: './commandes.component.html',
   styleUrl: './commandes.component.css',
 })
@@ -24,7 +25,7 @@ export class CommandesComponent implements OnInit {
   protected readonly commandes = signal<Commande[]>([]);
   protected readonly dateFiltre = signal('');
   protected readonly statutFiltre = signal<StatutCommande | ''>('');
-  protected readonly ongletActif = signal<'TOUT' | 'VENTES_CAISSE' | 'COMMANDES_CLIENTS'>('TOUT');
+  protected readonly ongletActif = signal<'TOUT' | 'VENTES_CAISSE' | 'COMMANDES_CLIENTS'>('COMMANDES_CLIENTS');
   protected readonly erreur = signal<string | null>(null);
 
   protected readonly dialogueOuvert = signal(false);

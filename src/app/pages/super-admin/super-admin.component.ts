@@ -8,7 +8,11 @@ import { Boulangerie, PlanAbonnement, Role, StatutAbonnement, SuperAdminPlatefor
 import { resoudreUrlPhoto } from '../../services/api.config';
 import { AuthService } from '../../services/auth.service';
 import { messageErreur } from '../../services/message-erreur';
-import { SuperAdminService } from '../../services/super-admin.service';
+import {
+  SuperAdminService,
+  extraireIdsBoulangeriesPdg,
+  extraireRacineEnseigne,
+} from '../../services/super-admin.service';
 
 @Component({
   selector: 'app-super-admin',
@@ -214,6 +218,27 @@ export class SuperAdminComponent implements OnInit {
 
   protected countPlan(plan: PlanAbonnement): number {
     return this.boulangeries().filter((b) => b.plan === plan).length;
+  }
+
+  protected nomsBoulangeriesUtilisateur(u: Utilisateur): string[] {
+    if (u.role !== 'PDG') {
+      return u.boulangerieNom ? [u.boulangerieNom] : [];
+    }
+    const toutes = this.boulangeries();
+    const ids = extraireIdsBoulangeriesPdg(u);
+    const principale = toutes.find((b) => b.id === u.boulangerieId);
+    const racine = extraireRacineEnseigne(principale?.nom ?? u.boulangerieNom);
+
+    const noms = toutes
+      .filter((b) => {
+        if (ids.includes(b.id)) return true;
+        if (racine && racine.length >= 4 && extraireRacineEnseigne(b.nom) === racine) return true;
+        return false;
+      })
+      .map((b) => b.nom);
+
+    if (noms.length > 0) return noms;
+    return u.boulangerieNom ? [u.boulangerieNom] : [];
   }
 
   // Color hash generator for bakery pills

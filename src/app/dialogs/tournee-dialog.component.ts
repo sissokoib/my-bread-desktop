@@ -6,6 +6,7 @@ import { Produit } from '../models/produit.model';
 import { Utilisateur } from '../models/utilisateur.model';
 import { messageErreur } from '../services/message-erreur';
 import { TourneeService } from '../services/tournee.service';
+import { UtilisateurService } from '../services/utilisateur.service';
 
 @Component({
   selector: 'app-tournee-dialog',
@@ -73,24 +74,26 @@ import { TourneeService } from '../services/tournee.service';
 
         <div class="form-grid">
           <div class="field">
-            <label for="livreurInput">Livreur assigné à la sortie *</label>
-            <div style="position: relative">
-              <input
-                id="livreurInput"
-                name="livreurNomSaisi"
-                type="text"
-                required
-                list="livreursSuggestions"
-                [(ngModel)]="livreurNomSaisi"
-                (ngModelChange)="onLivreurNomChange($event)"
-                placeholder="Tapez un nom ou sélectionnez (ex. Moussa Traoré...)"
-              />
-              <datalist id="livreursSuggestions">
-                @for (l of livreurs; track l.id) {
-                  <option [value]="l.nom">{{ l.nom }} ({{ l.telephone }})</option>
-                }
-              </datalist>
-            </div>
+            <label for="livreurSelect">Livreur assigné à la sortie *</label>
+            <select
+              id="livreurSelect"
+              name="livreurId"
+              required
+              [(ngModel)]="livreurId"
+              (ngModelChange)="onLivreurSelectChange($event)"
+            >
+              <option [ngValue]="null" disabled>-- Sélectionnez un livreur --</option>
+              @for (l of listeLivreurs(); track l.id) {
+                <option [ngValue]="l.id">
+                  {{ l.nom }} ({{ l.telephone }}{{ l.quartier ? ' • ' + l.quartier : '' }})
+                </option>
+              }
+            </select>
+            @if (listeLivreurs().length === 0) {
+              <span class="field-hint" style="color: #D97706">
+                Aucun livreur trouvé. Ajoutez vos livreurs dans le menu Équipes (+ Nouvel employé → Livreur).
+              </span>
+            }
           </div>
 
           <div class="field">
@@ -158,7 +161,7 @@ import { TourneeService } from '../services/tournee.service';
 
         <div class="dialog-footer">
           <button type="button" class="btn-secondary" (click)="fermer.emit()">Annuler</button>
-          <button type="submit" class="btn-primary" [disabled]="enCours() || !livreurNomSaisi.trim()">
+          <button type="submit" class="btn-primary" [disabled]="enCours() || !livreurId">
             {{ enCours() ? 'Enregistrement…' : 'Valider le départ du livreur' }}
           </button>
         </div>
@@ -168,6 +171,7 @@ import { TourneeService } from '../services/tournee.service';
 })
 export class TourneeDialogComponent implements OnInit {
   private readonly service = inject(TourneeService);
+  private readonly utilisateurService = inject(UtilisateurService);
 
   @Input({ required: true }) livreurs!: Utilisateur[];
   @Input({ required: true }) produits!: Produit[];
@@ -182,17 +186,50 @@ export class TourneeDialogComponent implements OnInit {
   protected dateTournee = '';
   protected remarques = '';
   protected quantites: Record<number, number> = {};
+  protected readonly listeLivreurs = signal<Utilisateur[]>([]);
   protected readonly enCours = signal(false);
   protected readonly erreur = signal<string | null>(null);
 
   ngOnInit(): void {
     this.dateTournee = this.dateParDefaut || new Date().toISOString().slice(0, 10);
-    if (this.livreurs && this.livreurs.length > 0) {
-      this.livreurId = this.livreurs[0].id;
-      this.livreurNomSaisi = this.livreurs[0].nom;
-    }
     for (const p of this.produits) {
       this.quantites[p.id] = 0;
+    }
+
+    if (this.livreurs && this.livreurs.length > 0) {
+      this.initialiserListeLivreurs(this.livreurs);
+    }
+
+    // Toujours rafraîchir depuis l'API pour récupérer tous les livreurs créés dans Équipes
+    this.utilisateurService.lister().subscribe({
+      next: (tous) => {
+        const actifs = tous.filter((u) => u.actif && u.role !== 'SUPER_ADMIN' && u.role !== 'PDG');
+        const uniquementLivreurs = actifs.filter(
+          (u) => u.role === 'LIVREUR' || (u.poste && u.poste.toLowerCase().includes('livreur')),
+        );
+        const retenus = uniquementLivreurs.length > 0 ? uniquementLivreurs : actifs;
+        if (retenus.length > 0) {
+          this.initialiserListeLivreurs(retenus);
+        }
+      },
+      error: () => {},
+    });
+  }
+
+  private initialiserListeLivreurs(liste: Utilisateur[]): void {
+    this.listeLivreurs.set(liste);
+    if (!this.livreurId && liste.length > 0) {
+      this.livreurId = liste[0].id;
+      this.livreurNomSaisi = liste[0].nom;
+    }
+  }
+
+  protected onLivreurSelectChange(id: number | null): void {
+    this.livreurId = id;
+    const trouve = this.listeLivreurs().find((l) => l.id === Number(id));
+    if (trouve) {
+      this.livreurNomSaisi = trouve.nom;
+      this.nomLivreurLibre = null;
     }
   }
 
@@ -228,21 +265,15 @@ export class TourneeDialogComponent implements OnInit {
   }
 
   protected enregistrer(): void {
-    const nomFinal = this.livreurNomSaisi.trim();
-    if (!nomFinal) {
-      this.erreur.set('Veuillez indiquer le nom du livreur qui part.');
-      return;
+    if (!this.livreurId && this.listeLivreurs().length > 0) {
+      this.livreurId = this.listeLivreurs()[0].id;
     }
-
-    this.onLivreurNomChange(nomFinal);
-    if (!this.livreurId && this.livreurs.length > 0) {
-      this.livreurId = this.livreurs[0].id;
-    }
-
     if (!this.livreurId) {
-      this.erreur.set('Aucun compte livreur disponible pour enregistrer la sortie.');
+      this.erreur.set('Veuillez sélectionner un livreur dans la liste.');
       return;
     }
+    const trouve = this.listeLivreurs().find((l) => l.id === Number(this.livreurId));
+    const nomFinal = trouve?.nom ?? this.livreurNomSaisi.trim();
 
     const chargements = Object.entries(this.quantites)
       .map(([id, qte]) => ({ produitId: Number(id), quantite: Math.round(qte || 0) }))
